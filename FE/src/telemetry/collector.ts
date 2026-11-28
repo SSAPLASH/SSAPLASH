@@ -146,6 +146,8 @@ export class TelemetryCollector {
         // pause·resume은 같은 UUID 유지
         return;
       case 'resolved': {
+        // 덮어쓴 타격은 패드·위치가 실제와 무관하다. 패드 정확도 통계를 흐리지 않게 서버로 보내지 않는다(MODE-006)
+        if (ev.hit.padOverridden) return;
         const id = ev.hit.id;
         const old = this.pending.get(id);
         if (old) this.finalize(id, null, null);

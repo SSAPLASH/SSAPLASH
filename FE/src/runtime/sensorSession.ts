@@ -11,7 +11,7 @@ import { audioEngine } from '@/audio/AudioEngine';
 import type { SensorId, StickId } from '@/domain/events';
 import { anchorsToProfile } from '@/domain/kit/kitJudge';
 import { calibrationSession } from '@/runtime/calibrationSession';
-import { padTableSync } from '@/input/padTableSync';
+import { ANY_DIRECTION_TABLE, padTableSync } from '@/input/padTableSync';
 import { yawDriftMonitor } from '@/input/yawDriftMonitor';
 import { pedalRequired } from '@/domain/kit/device/pedalStatus';
 import type { CalibrationProfile } from '@/domain/kit/calibration/calibration';
@@ -48,10 +48,54 @@ export function currentProfiles(): [CalibrationProfile, CalibrationProfile] {
   return [anchorsToProfile(s.stickAnchors[0], s.tuning, 0), anchorsToProfile(s.stickAnchors[1], s.tuning, 1)];
 }
 
-/** 그 손에 현재 프로필을 보낸다. 보정 중에는 표를 비워 둬야 하므로 보내지 않는다(D6) */
+/**
+ * 「아무 데나 치기」 모드 진입 횟수(MODE-006 미니게임). StrictMode 이중 마운트나 화면 전환이 겹쳐도 마지막 이탈 때만 꺼진다.
+ * 켜져 있는 동안 손 타격은 스네어로 덮어쓰고, 스틱에는 전 방향 패드 표를 보내 세팅 없이도 칠 때마다 진동하게 한다
+ */
+let anyPadDepth = 0;
+
+/** 그 손에 현재 표를 보낸다: 「아무 데나 치기」 모드면 전 방향 표, 아니면 프로필. 보정 중에는 표를 비워 둬야 하므로 보내지 않는다(D6) */
 export function pushTable(stickId: StickId, force = false): void {
   if (calibrationSession.currentMode === 'capture') return;
-  padTableSync.push(currentProfiles()[stickId], { stickId, force });
+  if (anyPadDepth > 0) padTableSync.pushEntries(ANY_DIRECTION_TABLE, { stickId, force });
+  else padTableSync.push(currentProfiles()[stickId], { stickId, force });
+}
+
+/** 연결된 손마다 현재 표를 다시 보낸다(같은 표면 padTableSync가 생략한다) */
+function pushTableToConnected(): void {
+  const { connected } = useLive.getState();
+  for (const i of [0, 1] as StickId[]) if (connected[i]) pushTable(i);
+}
+
+/** 「아무 데나 치기」 모드 진입: 첫 진입 때 덮어쓰기를 걸고 연결된 손에 전 방향 표를 보낸다 */
+export function enterAnyPadMode(): void {
+  anyPadDepth += 1;
+  if (anyPadDepth !== 1) return;
+  inputManager.setPadOverride('SNARE');
+  pushTableToConnected();
+}
+
+/** 「아무 데나 치기」 모드 이탈: 진입 횟수가 0이 되면 덮어쓰기를 풀고 원래 표(세팅이 없으면 빈 표)를 다시 보낸다 */
+export function leaveAnyPadMode(): void {
+  if (anyPadDepth === 0) return;
+  anyPadDepth -= 1;
+  if (anyPadDepth !== 0) return;
+  inputManager.setPadOverride(null);
+  pushTableToConnected();
+}
+
+/** 탭을 닫거나 새로 고칠 때 스틱에 원래 표를 보내 본다(최선). 못 보내도 다음 연결 때 현재 표가 나간다 */
+function restoreTableOnPageHide(): void {
+  if (anyPadDepth === 0) return;
+  const { connected } = useLive.getState();
+  for (const i of [0, 1] as StickId[]) if (connected[i]) padTableSync.push(currentProfiles()[i], { stickId: i });
+}
+
+if (typeof window !== 'undefined') window.addEventListener('pagehide', restoreTableOnPageHide);
+
+/** 테스트용: 진입 횟수를 0으로 되돌린다(전송 없음) */
+export function resetAnyPadModeForTest(): void {
+  anyPadDepth = 0;
 }
 
 /** 손별로 마지막에 보낸 최소 타격 세기(°/s). 같은 값은 다시 보내지 않는다. 센서가 바뀌면 비운다 */

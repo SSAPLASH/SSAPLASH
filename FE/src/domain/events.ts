@@ -166,6 +166,11 @@ export interface ResolvedHit {
   distanceDeg?: number;
   /** 판정 근거: 그 앵커 반경 안인지(자세 매퍼만) */
   inside?: boolean;
+  /**
+   * 덮어쓰기(InputManager.setPadOverride)로 패드가 정해진 타격. firmwarePad·judgedBy는 원래 값이 남고 distanceDeg·inside는 비운다.
+   * 위치가 실제 패드와 무관하므로 드리프트 보정·튜닝 기록·서버 텔레메트리에 쓰지 않는다
+   */
+  padOverridden?: true;
 }
 
 /** 입력 소스 연결 상태 (센서 소스 기준. 키보드는 항상 connected) */
