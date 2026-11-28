@@ -148,7 +148,7 @@ export function speedResultTitle(score: number, previous: number | null, seconds
   const first = `${seconds}초에 ${score}타.`;
   switch (speedVerdict(score, previous)) {
     case 'zero':
-      return ['스네어를 한 번도 못 쳤어요.', '스틱 연결과 스네어 위치를 확인해 보세요.'];
+      return ['한 번도 못 쳤어요.', '스틱 연결을 확인해 보세요.'];
     case 'first':
       return [first, '첫 기록이에요.'];
     case 'best':

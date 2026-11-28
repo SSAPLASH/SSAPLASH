@@ -19,13 +19,11 @@ interface Props {
   state: 'done' | 'current' | 'next';
   /** 친 값. state가 done일 때만 넘긴다 */
   actual?: number;
-  /** 지금 차례에 「지금 칠 차례」 대신 보일 안내 */
-  hint?: string;
   /** 친 순간의 큰 숫자 연출: `waiting`이면 큰 숫자가 떠 있어 아래 숫자를 숨기고, `landed`면 방금 앉아 앉는 모션을 건다 */
   pop?: 'waiting' | 'landed';
 }
 
-export function VelocityGauge({ index, title, target, marks, state, actual, hint, pop }: Props) {
+export function VelocityGauge({ index, title, target, marks, state, actual, pop }: Props) {
   const done = state === 'done' && actual !== undefined;
   const grade = done && target !== undefined ? shotGrade(actual - target) : undefined;
   // 감 잡기에서 친 타: 세기 비율을 CSS에 넘겨 색을 섞게 한다
@@ -92,8 +90,8 @@ export function VelocityGauge({ index, title, target, marks, state, actual, hint
             </>
           )
         ) : state === 'current' ? (
-          <span className={`mini-dyn-gauge-status${hint ? ' is-hint' : ''}`} role="status">
-            {hint ?? '지금 칠 차례'}
+          <span className="mini-dyn-gauge-status" role="status">
+            지금 칠 차례
           </span>
         ) : (
           <span className="mini-dyn-gauge-status">다음</span>
