@@ -418,9 +418,6 @@
   color: var(--mini-accent-text);
   font-weight: 600;
 }
-.mini-dyn-gauge.is-current .mini-dyn-gauge-status.is-hint {
-  color: var(--warn);
-}
 .mini-dyn-note {
   margin: 0;
   color: var(--text-3);

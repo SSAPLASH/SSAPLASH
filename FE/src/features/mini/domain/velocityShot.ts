@@ -1,5 +1,5 @@
 // 세기를 겨루는 미니게임이 같이 쓰는 계산 (설계 MODE-006-minigame-crescendo D12). 「강약중강약」과 「어디까지 올라가는 거예요?」가 쓴다.
-// 받을 타격인지·다른 패드인지·받은 타격의 세기 모으기·눈금 자리·시작할 수 있는지. 게임별 규칙(목표·계단·점수)은 각 게임의 파일에 둔다.
+// 받을 타격인지·받은 타격의 세기 모으기·눈금 자리·시작할 수 있는지. 게임별 규칙(목표·계단·점수)은 각 게임의 파일에 둔다.
 // 세기 눈금은 스틱이 내는 1~127이다(위키 EMB 「타격 감지와 패드 판정」 3장). 시계는 읽지 않는다.
 import { isSensorSource, type ResolvedHit, type SensorId } from '@/domain/events';
 import { stickConnectionRequired } from '@/domain/kit/device/dockChip';
@@ -9,12 +9,10 @@ import { hitTime } from './hitTime';
 /** 눈금 양 끝 */
 export const VELOCITY_MIN = 1;
 export const VELOCITY_MAX = 127;
-/** 받는 패드. 패드마다 스윙 높이가 달라 같은 힘에도 세기가 달라지므로 스네어 하나만 받는다 */
+/** 받는 패드. 패드마다 스윙 높이가 달라 같은 힘에도 세기가 달라지므로 스네어 하나만 받는다. 미니게임 화면에서는 손 타격이 모두 스네어로 들어온다(아무 데나 치기) */
 export const VELOCITY_PAD: PadId = 'SNARE';
 /** 받은 타격 뒤(그리고 단계가 시작된 직후) 다음 타격을 받지 않는 시간. 한 번 친 것이 두 타로 들어가는 것을 막는다 */
 export const SHOT_GUARD_MS = 300;
-/** 「스네어를 쳐 주세요」를 보이는 시간 */
-export const WRONG_PAD_HINT_MS = 1500;
 
 /** 받을지 가리는 데 쓰는 타격의 필드 */
 export type ShotHit = Pick<ResolvedHit, 'pad' | 'source' | 'tHit' | 'tRecv'>;
@@ -28,16 +26,11 @@ export function toVelocity(velocity: number): number {
 
 /**
  * 타수로 받을 타격인가. 센서 소스의 스네어 타격이고 기준 시각(단계 시작 시각 또는 직전에 받은 타격의 시각)에서 보호 시간이 지났어야 한다.
- * 키보드·화면 터치는 세기가 고정이라 받지 않고, 패드를 판정하지 못한 타격(세게 친 뒤 튀어 오르며 생기는 약한 타격)도 여기서 걸러진다
+ * 미니게임 화면에서는 손 타격이 모두 스네어로 들어온다(아무 데나 치기). 키보드·화면 터치는 세기가 고정이라 받지 않고, 패드를 판정하지 못한 타격(세게 친 뒤 튀어 오르며 생기는 약한 타격)도 여기서 걸러진다
  */
 export function acceptsShot(hit: ShotHit, since: number): boolean {
   if (!isSensorSource(hit.source) || hit.pad !== VELOCITY_PAD) return false;
   return hitTime(hit) - since >= SHOT_GUARD_MS;
-}
-
-/** 센서 소스 타격인데 스네어가 아닌 다른 패드를 쳤는가. 패드 판정이 없는 타격은 거짓이다(안내하지 않는다) */
-export function isWrongPad(hit: Pick<ResolvedHit, 'pad' | 'source'>): boolean {
-  return isSensorSource(hit.source) && hit.pad !== null && hit.pad !== VELOCITY_PAD;
 }
 
 /**

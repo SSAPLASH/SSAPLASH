@@ -38,9 +38,9 @@ export const MINI_CATALOG: readonly MiniGameInfo[] = [
   {
     id: 'speed',
     name: '누구보다 빠르게',
-    rule: '제한 시간 동안 스네어 가장 많이 치기',
+    rule: '제한 시간 동안 가장 많이 치기',
     tag: '5초 · 10초',
-    description: '스네어를 친 것만 셉니다. 카운트다운이 끝나면 바로 시작해요.',
+    description: '어디를 쳐도 셉니다. 카운트다운이 끝나면 바로 시작해요.',
     unit: '타',
     better: 'higher',
     // 기록은 제한 시간별이다. 10초가 본 기록이라 먼저 둔다
@@ -75,7 +75,7 @@ export const MINI_CATALOG: readonly MiniGameInfo[] = [
     name: '인간 메트로놈',
     rule: '소리가 꺼져도 같은 빠르기로 치기',
     tag: '16타',
-    description: `예비 박 ${COUNT_IN_BEATS}개를 듣고, 소리가 꺼지면 같은 빠르기로 ${TEMPO_HITS}번 치세요. 어느 패드를 쳐도 돼요.`,
+    description: `예비 박 ${COUNT_IN_BEATS}개를 듣고, 소리가 꺼지면 같은 빠르기로 ${TEMPO_HITS}번 치세요. 어디를 쳐도 돼요.`,
     unit: 'ms',
     better: 'lower',
   },

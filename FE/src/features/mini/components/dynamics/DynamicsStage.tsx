@@ -34,19 +34,16 @@ interface Props {
   targets: readonly number[];
   /** 숫자 맞추기에서 친 타 */
   shots: readonly MatchShot[];
-  /** 방금 스네어가 아닌 패드를 쳤다(지금 차례 눈금에 안내를 보인다) */
-  wrongPad: boolean;
   onQuit: () => void;
 }
 
 const ALL_DONE_PROMPT = '세 번 다 쳤어요.';
 const REVIEW_PROMPT = '내 세기를 쟀어요.';
-const WRONG_PAD_HINT = '스네어를 쳐 주세요';
 const MATCH_TURN_LABEL = ['1타', '2타', '3타'];
 /** 단계 표시의 이름. 내 세기 보이기는 감 잡기에 든다 */
 const STEP_NAMES = ['감 잡기', '숫자 맞추기'];
 
-export function DynamicsStage({ phase, countdown, step, feel, targets, shots, wrongPad, onQuit }: Props) {
+export function DynamicsStage({ phase, countdown, step, feel, targets, shots, onQuit }: Props) {
   const closing = phase === 'closing';
   const matching = step === 'match';
   const rootRef = useRef<HTMLDivElement>(null);
@@ -77,7 +74,6 @@ export function DynamicsStage({ phase, countdown, step, feel, targets, shots, wr
           title={LEVEL_LABEL[level]}
           state={state}
           actual={state === 'done' ? feel[i].actual : undefined}
-          hint={state === 'current' && wrongPad ? WRONG_PAD_HINT : undefined}
           pop={popState(i)}
         />
       );
@@ -97,7 +93,6 @@ export function DynamicsStage({ phase, countdown, step, feel, targets, shots, wr
           marks={feel}
           state={state}
           actual={state === 'done' ? shots[i].actual : undefined}
-          hint={state === 'current' && wrongPad ? WRONG_PAD_HINT : undefined}
           pop={popState(i)}
         />
       );
@@ -127,7 +122,7 @@ export function DynamicsStage({ phase, countdown, step, feel, targets, shots, wr
       <div className="mini-stage-top">
         <div className="mini-stage-title">
           <h2 className="mini-stage-name">강약중강약</h2>
-          <span className="mini-stage-sub">{STEP_NAMES[nowStep]} · 스네어</span>
+          <span className="mini-stage-sub">{STEP_NAMES[nowStep]}</span>
         </div>
         <Button variant="secondary" size="sm" onClick={onQuit}>
           그만하기
@@ -164,7 +159,7 @@ export function DynamicsStage({ phase, countdown, step, feel, targets, shots, wr
 
         <ol className="mini-dyn-gauges">{gauges}</ol>
 
-        <p className="mini-dyn-note">세기는 1~127로 잽니다. 스네어를 친 것만 받아요.</p>
+        <p className="mini-dyn-note">세기는 1~127로 잽니다. 스틱으로 친 것만 받아요.</p>
       </div>
 
       {pop !== null ? (

@@ -40,6 +40,7 @@ import { formatError } from '@/features/mini/domain/timingError';
 import { useMiniRecords } from '@/features/mini/store/miniRecordStore';
 import { startCountIn } from '@/features/mini/tempoCountIn';
 import { useMiniFlow } from '@/features/mini/useMiniFlow';
+import { useAnySnare } from '@/features/mini/useAnySnare';
 import { unlockAudio } from '@/runtime/audioUnlock';
 import { setSoundOnHit } from '@/runtime/hitSound';
 import { useKeyboardDrum } from '@/runtime/keyboardDrum';
@@ -72,6 +73,7 @@ function resultCells(hits: readonly TempoHit[], bpm: number): StatCell[] {
 }
 
 export function TempoGamePage() {
+  useAnySnare();
   useShell({ title: '미니게임' });
   const flow = useMiniFlow({ closingMs: TEMPO_CLOSING_MS });
   const { phase, startedAt, finish, quit } = flow;
