@@ -13,6 +13,7 @@ import { useMiniRecords } from '@/features/mini/store/miniRecordStore';
 import { unlockAudio } from '@/runtime/audioUnlock';
 import { setSoundOnHit } from '@/runtime/hitSound';
 import { useKeyboardDrum } from '@/runtime/keyboardDrum';
+import { inputManager } from '@/runtime/sources';
 import { sensorRegistry } from '@/runtime/sensorRegistry';
 import { useAuth } from '@/store/authStore';
 import { useLive } from '@/store/liveStore';
@@ -189,7 +190,7 @@ describe('안내 단계', () => {
     expect(screen.getByText('앞에 친 것보다 조금이라도 세게 쳐야 이어져요. 같거나 약하면 끝나요.')).toBeTruthy();
     expect(cell('규칙')).toContain('점점 세게');
     expect(cell('규칙')).toContain('같거나 약하면 끝');
-    expect(cell('치는 곳')).toContain('스네어');
+    expect(cell('치는 곳')).toContain('어디든');
     expect(cell('내 최고 기록')).not.toBeNull();
     expect(screen.queryByTestId('mini-cres-prompt')).toBeNull();
   });
@@ -504,46 +505,26 @@ describe('받지 않는 타격(판을 끝내지도 않는다)', () => {
   });
 });
 
-describe('다른 패드 안내', () => {
-  it('센서의 다른 패드를 치면 「스네어를 쳐 주세요」가 보였다가 1.5초 뒤 사라지고 판은 이어진다', () => {
+describe('다른 패드 타격', () => {
+  it('센서의 다른 패드(하이햇) 타격은 받지 않고 안내도 없이 판은 이어진다', () => {
     open();
     const t0 = toPlaying();
     emit({ tHit: t0 + GAP, velocity: 50 });
     emit({ pad: 'HIHAT', tHit: t0 + GAP * 2 });
-    expect(wrongHint()).not.toBeNull();
-    expect(screen.queryByText('조금만 더 세게 치세요.')).toBeNull();
-    expect(count()).toBe('1');
-    advance(1499);
-    expect(wrongHint()).not.toBeNull();
-    advance(1);
     expect(wrongHint()).toBeNull();
     expect(screen.getByText('조금만 더 세게 치세요.')).toBeTruthy();
     expect(count()).toBe('1');
   });
 
-  it('첫 타 전에도 보이고 사라진다', () => {
+  it('첫 타 전에도 안내 없이 원래 글이 그대로다', () => {
     open();
     const t0 = toPlaying();
     emit({ pad: 'HIHAT', tHit: t0 + GAP });
-    expect(wrongHint()).not.toBeNull();
-    expect(screen.queryByText('약할수록 오를 계단이 많아요.')).toBeNull();
-    advance(1500);
     expect(wrongHint()).toBeNull();
     expect(screen.getByText('약할수록 오를 계단이 많아요.')).toBeTruthy();
   });
 
-  it('스네어를 치면 바로 사라지고 판은 이어진다', () => {
-    open();
-    const t0 = toPlaying();
-    emit({ pad: 'HIHAT', tHit: t0 + GAP });
-    expect(wrongHint()).not.toBeNull();
-    emit({ tHit: t0 + GAP * 2, velocity: 50 });
-    expect(wrongHint()).toBeNull();
-    expect(count()).toBe('1');
-    expect(prompt()).toBe('50보다 세게.');
-  });
-
-  it('패드 없음·키보드 타격은 안내를 띄우지 않는다', () => {
+  it('패드 없음·키보드 타격도 안내를 띄우지 않는다', () => {
     open();
     const t0 = toPlaying();
     emit({ pad: null, tHit: t0 + GAP });
@@ -846,5 +827,16 @@ describe('[그만하기]와 화면 이탈', () => {
     playRound(REFERENCE);
     expect(headline()[0]).toBe('3번.');
     expect(storedBest()?.detail).toEqual({ steps: [30, 42, 55], last: 49 });
+  });
+});
+
+describe('아무 데나 치기', () => {
+  it('화면에 들어오면 켜지고 떠나면 꺼진다', () => {
+    const spy = vi.spyOn(inputManager, 'setPadOverride');
+    const view = open();
+    expect(spy).toHaveBeenCalledWith('SNARE');
+    view.unmount();
+    expect(spy).toHaveBeenLastCalledWith(null);
+    spy.mockRestore();
   });
 });

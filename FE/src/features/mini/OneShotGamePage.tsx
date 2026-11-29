@@ -7,7 +7,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { audioEngine } from '@/audio/AudioEngine';
 import { TimingCalDialog } from '@/components/calibration/TimingCalDialog';
-import { useTimingCalGate } from '@/components/calibration/useTimingCalGate';
 import { useShell } from '@/components/shell/nav/useShell';
 import { ONE_SHOT_AUDIO_BASE } from '@/config/miniOneShot';
 import { isFootHit, isSensorSource } from '@/domain/events';
@@ -44,6 +43,7 @@ import { oneShotAudio } from '@/features/mini/oneShotAudio';
 import { useMiniRecords } from '@/features/mini/store/miniRecordStore';
 import { readOneShotSong, writeOneShotSong } from '@/features/mini/store/oneShotSongPref';
 import { useMiniFlow } from '@/features/mini/useMiniFlow';
+import { useAnySnare } from '@/features/mini/useAnySnare';
 import { unlockAudio } from '@/runtime/audioUnlock';
 import { setSoundOnHit } from '@/runtime/hitSound';
 import { useKeyboardDrum } from '@/runtime/keyboardDrum';
@@ -76,6 +76,7 @@ function blockedBy(state: ClipState, onRetry: () => void): { text?: string; acti
 }
 
 export function OneShotGamePage() {
+  useAnySnare();
   useShell({ title: '미니게임' });
   const flow = useMiniFlow({ closingMs: ONE_SHOT_CLOSING_MS });
   const { phase, startedAt, finish, quit } = flow;
@@ -88,8 +89,6 @@ export function OneShotGamePage() {
   const sensorKind = useSettings((s) => s.sensorKind);
   const timingCal = useSettings((s) => s.timingCal);
   const sensor = isSensorSource(sensorKind === 'none' ? 'keyboard' : sensorKind);
-  // 센서 입력인데 박자 맞추기를 한 번도 권하지 않았으면 [시작하기]에서 먼저 권한다(리듬 게임의 첫 연주 전 권유와 같은 조건). 막지는 않는다
-  const { gate: timingGate, dialog: timingDialog } = useTimingCalGate({ isSensor: () => sensor });
   // 안내의 [박자 맞추기]로 여는 대화상자
   const [calOpen, setCalOpen] = useState(false);
 
@@ -269,7 +268,6 @@ export function OneShotGamePage() {
   };
   const onStart = () => {
     // 권유 대화상자를 띄웠으면 시작하지 않는다. 닫은 뒤 다시 누르면 넘어간다
-    if (timingGate()) return;
     // 잠금을 풀지 못하면 앞부분을 예약할 때 드러난다(그때 안내로 돌아가 알린다)
     void unlockAudio().catch(() => undefined);
     begin();
@@ -315,7 +313,7 @@ export function OneShotGamePage() {
           description={miniGameInfo('oneshot').description}
           art={<OneShotArt size="hero" />}
           cells={[
-            { label: '한 판', value: '1', unit: '타', note: '어느 패드를 쳐도 돼요' },
+            { label: '한 판', value: '1', unit: '타', note: '어디를 쳐도 돼요' },
             { label: '성공', value: `±${SHOT_TOLERANCE_MS}`, unit: 'ms', note: '안에 치면 노래가 이어져요' },
             best === null
               ? { label: '내 최고 기록', value: '—', note: '이 브라우저에 저장돼요' }
@@ -329,7 +327,6 @@ export function OneShotGamePage() {
           focusStart={returned}
           onStart={onStart}
         />
-        {timingDialog}
         {calOpen ? <TimingCalDialog onClose={() => setCalOpen(false)} /> : null}
       </main>
     );

@@ -164,7 +164,7 @@ describe('미니게임 목록: 구성', () => {
     expect(names).toEqual(['누구보다 빠르게', '강약중강약', '악보 보고 빨리 치기', '인간 메트로놈', '어디까지 올라가는 거예요?']);
     const rules = cards().map((el) => el.querySelector('.mini-card-rule')?.textContent);
     expect(rules).toEqual([
-      '제한 시간 동안 스네어 가장 많이 치기',
+      '제한 시간 동안 가장 많이 치기',
       '내 세기를 재고 숫자에 맞춰 세 번 치기',
       '음표가 뜨면 맞는 패드를 바로 치기',
       '소리가 꺼져도 같은 빠르기로 치기',

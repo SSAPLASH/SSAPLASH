@@ -1,4 +1,5 @@
-// 「누구보다 빠르게」 화면 (설계 MODE-006-minigame-speed 4절 「한 판」). 제한 시간(5초·10초, 안내에서 고른다) 동안 스네어를 친 횟수를 센다.
+// 「누구보다 빠르게」 화면 (설계 MODE-006-minigame-speed 4절 「한 판」). 제한 시간(5초·10초, 안내에서 고른다) 동안 친 횟수를 센다.
+// 미니게임 화면에서는 어디를 쳐도 스네어로 들어온다(useAnySnare, 설계 MODE-006-minigame-any-pad-snare).
 // 단계(useMiniFlow)에 따라 안내 · 플레이(카운트다운·플레이·마무리는 같은 SpeedStage) · 결과를 조립한다. 집계 계산은 domain/speedRound, 저장은 store가 한다.
 // 소리·텔레메트리는 자유 연습·학습 코스처럼 공용 경로(setSoundOnHit)가 내고, 이 화면은 타격만 구독한다.
 // 타격은 단계가 아니라 시각으로 가린다: 그 판에 받은 스네어 타격을 모두 담아 두고, 시작 시각이 정해지면 구간 안의 것만 센다.
@@ -36,6 +37,7 @@ import {
 import { useMiniRecords } from '@/features/mini/store/miniRecordStore';
 import { readSpeedSeconds, writeSpeedSeconds } from '@/features/mini/store/speedDurationPref';
 import { useMiniFlow } from '@/features/mini/useMiniFlow';
+import { useAnySnare } from '@/features/mini/useAnySnare';
 import { unlockAudio } from '@/runtime/audioUnlock';
 import { setSoundOnHit } from '@/runtime/hitSound';
 import { useKeyboardDrum } from '@/runtime/keyboardDrum';
@@ -66,6 +68,7 @@ function bestCell(score: number, previous: number | null): StatCell {
 }
 
 export function SpeedGamePage() {
+  useAnySnare();
   useShell({ title: '미니게임' });
   // 제한 시간. 마지막에 고른 값에서 시작하고 안내 단계에서만 바뀐다(다른 단계에는 세그먼트가 없다)
   const [seconds, setSeconds] = useState<SpeedSeconds>(readSpeedSeconds);
@@ -173,12 +176,12 @@ export function SpeedGamePage() {
       <main className="main">
         <MiniIntro
           overline={GAME_NAME}
-          title={[`${seconds}초 동안 스네어를`, '가장 많이 치세요.']}
+          title={[`${seconds}초 동안`, '가장 많이 치세요.']}
           description={miniGameInfo('speed').description}
           art={<SpeedArt size="hero" />}
           cells={[
             { label: '제한 시간', value: String(seconds), unit: '초', note: '끝나면 자동으로 멈춰요' },
-            { label: '세는 것', value: '스네어', note: '양손 번갈아 쳐도 됩니다' },
+            { label: '세는 것', value: '모든 타격', note: '양손 번갈아 쳐도 됩니다' },
             best === null
               ? { label: '내 최고 기록', value: '—', note: '이 브라우저에 저장돼요' }
               : { label: '내 최고 기록', value: String(best), unit: '타', note: '이 브라우저에 저장돼요' },

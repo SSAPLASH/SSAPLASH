@@ -21,12 +21,8 @@ interface Props {
   countdown: number | null;
   /** 지금까지의 판 */
   run: CrescendoRun;
-  /** 방금 스네어가 아닌 패드를 쳤다(머리 아래 글을 안내로 바꾼다) */
-  wrongPad: boolean;
   onQuit: () => void;
 }
-
-const WRONG_PAD_HINT = '스네어를 쳐 주세요';
 
 /** 세기 숫자의 클래스. 값이 없으면 흐리게, 계단을 올랐으면 내려앉고, 떨어졌으면 빨갛다 */
 function lastClass(empty: boolean, pop: boolean, fell: boolean): string {
@@ -37,10 +33,10 @@ function lastClass(empty: boolean, pop: boolean, fell: boolean): string {
   return name;
 }
 
-export function CrescendoStage({ phase, countdown, run, wrongPad, onQuit }: Props) {
+export function CrescendoStage({ phase, countdown, run, onQuit }: Props) {
   const counting = phase === 'countdown';
   const { lead, text } = runPrompt(run);
-  const hint = wrongPad ? WRONG_PAD_HINT : runHint(run);
+  const hint = runHint(run);
   const stepCount = run.steps.length;
   const lastStep = stepCount > 0 ? run.steps[stepCount - 1] : null;
   const fell = run.end === 'fell' && run.last !== null;
@@ -61,7 +57,7 @@ export function CrescendoStage({ phase, countdown, run, wrongPad, onQuit }: Prop
         <div className="mini-stage-title">
           <h2 className="mini-stage-name">어디까지 올라가는 거예요?</h2>
           <span className="mini-stage-sub" data-testid="mini-cres-meta">
-            스네어 · 같거나 약하면 끝
+            같거나 약하면 끝
           </span>
         </div>
         <Button variant="secondary" size="sm" onClick={onQuit}>
@@ -75,9 +71,7 @@ export function CrescendoStage({ phase, countdown, run, wrongPad, onQuit }: Prop
             {text}
           </p>
           {hint !== '' ? (
-            <p className={wrongPad ? 'mini-cres-sub is-hint' : 'mini-cres-sub'} role={wrongPad ? 'status' : undefined}>
-              {hint}
-            </p>
+            <p className="mini-cres-sub">{hint}</p>
           ) : null}
         </div>
 
@@ -106,7 +100,7 @@ export function CrescendoStage({ phase, countdown, run, wrongPad, onQuit }: Prop
           </div>
         </div>
 
-        <p className="mini-cres-note">세기는 1~127로 잽니다. 스네어를 친 것만 받아요.</p>
+        <p className="mini-cres-note">세기는 1~127로 잽니다. 스틱으로 친 것만 받아요.</p>
       </div>
       {counting && countdown !== null ? <Countdown value={countdown} backdrop="dim" /> : null}
     </div>

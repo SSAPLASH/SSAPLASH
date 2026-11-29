@@ -12,6 +12,7 @@ import { SpeedGamePage } from '@/features/mini/SpeedGamePage';
 import { unlockAudio } from '@/runtime/audioUnlock';
 import { setSoundOnHit } from '@/runtime/hitSound';
 import { useKeyboardDrum } from '@/runtime/keyboardDrum';
+import { inputManager } from '@/runtime/sources';
 import { useAuth } from '@/store/authStore';
 import { useLive } from '@/store/liveStore';
 
@@ -95,7 +96,7 @@ const clickRetry = () => fireEvent.click(screen.getByRole('button', { name: '다
 const text = (id: string) => screen.getByTestId(id).textContent;
 const count = () => text('mini-speed-count');
 const countdownValue = () => document.querySelector('.play-countdown-value')?.textContent ?? null;
-const introShown = () => screen.queryByText('10초 동안 스네어를') !== null;
+const introShown = () => screen.queryByText('10초 동안') !== null;
 
 /** 칸 하나의 전체 글자(라벨·값·단위·아래 한 줄). 없으면 null */
 function cell(label: string): string | null {
@@ -154,11 +155,11 @@ afterEach(() => {
 describe('안내 단계', () => {
   it('열면 안내 단계다: 제목 두 줄과 칸 세 개', () => {
     open();
-    expect(screen.getByText('10초 동안 스네어를')).toBeTruthy();
+    expect(screen.getByText('10초 동안')).toBeTruthy();
     expect(screen.getByText('가장 많이 치세요.')).toBeTruthy();
     expect(cell('제한 시간')).toContain('10');
     expect(cell('제한 시간')).toContain('초');
-    expect(cell('세는 것')).toContain('스네어');
+    expect(cell('세는 것')).toContain('모든 타격');
     expect(cell('내 최고 기록')).not.toBeNull();
     expect(screen.queryByTestId('mini-speed-count')).toBeNull();
   });
@@ -426,8 +427,8 @@ describe('결과 단계', () => {
     seedBest(9);
     open();
     playRound([]);
-    expect(screen.getByText('스네어를 한 번도 못 쳤어요.')).toBeTruthy();
-    expect(screen.getByText('스틱 연결과 스네어 위치를 확인해 보세요.')).toBeTruthy();
+    expect(screen.getByText('한 번도 못 쳤어요.')).toBeTruthy();
+    expect(screen.getByText('스틱 연결을 확인해 보세요.')).toBeTruthy();
     expect(screen.queryByText('새 최고 기록')).toBeNull();
   });
 
@@ -582,7 +583,7 @@ describe('[다시 하기]', () => {
     advance(3000);
     expect(count()).toBe('0');
     finishRound();
-    expect(screen.getByText('스네어를 한 번도 못 쳤어요.')).toBeTruthy();
+    expect(screen.getByText('한 번도 못 쳤어요.')).toBeTruthy();
   });
 });
 
@@ -708,8 +709,8 @@ describe('제한 시간 고르기 (설계 MODE-006-minigame-speed-ui)', () => {
     expect(cell('내 최고 기록')).toContain('68');
     pick('5초');
     expect(checked()).toEqual(['5초']);
-    expect(screen.getByText('5초 동안 스네어를')).toBeTruthy();
-    expect(screen.queryByText('10초 동안 스네어를')).toBeNull();
+    expect(screen.getByText('5초 동안')).toBeTruthy();
+    expect(screen.queryByText('10초 동안')).toBeNull();
     expect(cell('제한 시간')).toContain('5초');
     expect(cell('내 최고 기록')).toContain('31');
     expect(cell('내 최고 기록')).not.toContain('68');
@@ -729,7 +730,7 @@ describe('제한 시간 고르기 (설계 MODE-006-minigame-speed-ui)', () => {
     first.unmount();
     open();
     expect(checked()).toEqual(['5초']);
-    expect(screen.getByText('5초 동안 스네어를')).toBeTruthy();
+    expect(screen.getByText('5초 동안')).toBeTruthy();
   });
 
   it('저장 값이 모르는 값이면 10초다', () => {
@@ -845,7 +846,7 @@ describe('제한 시간 고르기 (설계 MODE-006-minigame-speed-ui)', () => {
     toPlaying();
     clickQuit();
     expect(checked()).toEqual(['5초']);
-    expect(screen.getByText('5초 동안 스네어를')).toBeTruthy();
+    expect(screen.getByText('5초 동안')).toBeTruthy();
   });
 });
 
@@ -899,7 +900,7 @@ describe('플레이 화면의 모양 (설계 MODE-006-minigame-speed-ui)', () =>
   it('머리 줄의 보조 글이 그 판의 시간을 말한다', () => {
     open();
     toPlaying();
-    expect(document.querySelector('.mini-stage-sub')?.textContent).toBe('10초 · 스네어');
+    expect(document.querySelector('.mini-stage-sub')?.textContent).toBe('10초');
   });
 
   it('카운트다운 중에는 타수와 남은 시간을 숨기고 무대 빛이 꺼져 있다가, 플레이가 시작되면 켜진다', () => {
@@ -999,5 +1000,16 @@ describe('공용 타격음', () => {
     open();
     playRound(spread(2));
     expect(vi.mocked(setSoundOnHit).mock.calls).toEqual([[true]]);
+  });
+});
+
+describe('아무 데나 치기', () => {
+  it('화면에 들어오면 켜지고 떠나면 꺼진다', () => {
+    const spy = vi.spyOn(inputManager, 'setPadOverride');
+    const view = open();
+    expect(spy).toHaveBeenCalledWith('SNARE');
+    view.unmount();
+    expect(spy).toHaveBeenLastCalledWith(null);
+    spy.mockRestore();
   });
 });

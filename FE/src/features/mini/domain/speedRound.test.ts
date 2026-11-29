@@ -289,7 +289,7 @@ describe('speedVerdict', () => {
 
 describe('speedResultTitle (설계 4절 「결과 제목」)', () => {
   it('0타', () => {
-    expect(speedResultTitle(0, null, 10)).toEqual(['스네어를 한 번도 못 쳤어요.', '스틱 연결과 스네어 위치를 확인해 보세요.']);
+    expect(speedResultTitle(0, null, 10)).toEqual(['한 번도 못 쳤어요.', '스틱 연결을 확인해 보세요.']);
   });
 
   it('첫 기록', () => {

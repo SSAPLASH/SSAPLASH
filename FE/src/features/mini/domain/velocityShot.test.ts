@@ -3,14 +3,12 @@ import {
   acceptsShot,
   canStartVelocityGame,
   collectVelocities,
-  isWrongPad,
   SHOT_GUARD_MS,
   toVelocity,
   velocityRatio,
   VELOCITY_MAX,
   VELOCITY_MIN,
   VELOCITY_PAD,
-  WRONG_PAD_HINT_MS,
 } from './velocityShot';
 
 const START = 5000;
@@ -31,7 +29,6 @@ describe('상수', () => {
     expect(VELOCITY_MIN).toBe(1);
     expect(VELOCITY_MAX).toBe(127);
     expect(SHOT_GUARD_MS).toBe(300);
-    expect(WRONG_PAD_HINT_MS).toBe(1500);
   });
 });
 
@@ -71,27 +68,6 @@ describe('acceptsShot', () => {
   it('타격 시각이 숫자가 아니면 받은 시각을 쓴다', () => {
     expect(acc(hit(0, 64, { tHit: Number.NaN, tRecv: START + 300 }), START)).toBe(true);
     expect(acc(hit(0, 64, { tHit: Number.NaN, tRecv: START + 299 }), START)).toBe(false);
-  });
-});
-
-describe('isWrongPad', () => {
-  const wrong = (h: unknown) => isWrongPad(h as Parameters<typeof isWrongPad>[0]);
-
-  it('센서 소스에서 스네어가 아닌 패드면 참', () => {
-    expect(wrong({ pad: 'HIHAT', source: 'serial' })).toBe(true);
-    expect(wrong({ pad: 'KICK', source: 'ble' })).toBe(true);
-  });
-
-  it('센서 소스의 스네어는 거짓', () => {
-    expect(wrong({ pad: 'SNARE', source: 'serial' })).toBe(false);
-  });
-
-  it('센서 소스에서 패드 없음은 거짓', () => {
-    expect(wrong({ pad: null, source: 'serial' })).toBe(false);
-  });
-
-  it('키보드의 다른 패드는 거짓', () => {
-    expect(wrong({ pad: 'HIHAT', source: 'keyboard' })).toBe(false);
   });
 });
 
