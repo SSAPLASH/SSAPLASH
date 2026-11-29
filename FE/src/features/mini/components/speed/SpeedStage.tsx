@@ -55,7 +55,7 @@ export function SpeedStage({ phase, countdown, showGo, seconds, remainingMs, cou
       <div className="mini-stage-top">
         <div className="mini-stage-title">
           <h2 className="mini-stage-name">누구보다 빠르게</h2>
-          <span className="mini-stage-sub">{seconds}초 · 스네어</span>
+          <span className="mini-stage-sub">{seconds}초</span>
         </div>
         <Button variant="secondary" size="sm" onClick={onQuit}>
           그만하기

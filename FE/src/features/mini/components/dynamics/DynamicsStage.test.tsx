@@ -28,7 +28,6 @@ function stage(over: Partial<StageProps> = {}) {
     feel: [],
     targets: [],
     shots: [],
-    wrongPad: false,
     onQuit: () => undefined,
     ...over,
   };
@@ -94,12 +93,6 @@ describe('DynamicsStage 내 세기 보이기', () => {
     expect([0, 1, 2].map((i) => screen.getByTestId(`mini-dyn-actual-${i}`).textContent)).toEqual(['42', '78', '109']);
     expect(screen.queryByText('지금 칠 차례')).toBeNull();
     expect(screen.queryByTestId('mini-dyn-feel')).toBeNull();
-  });
-
-  it('다른 패드 안내(wrongPad)는 나오지 않는다', () => {
-    stage({ step: 'review', feel: FEEL, wrongPad: true });
-    expect(screen.queryByText('스네어를 쳐 주세요')).toBeNull();
-    expect(document.querySelector('.is-hint')).toBeNull();
   });
 });
 
@@ -231,10 +224,10 @@ describe('DynamicsStage 모양(정확도·채움·단계 표시)', () => {
 
   it('머리 줄 보조 글이 단계에 따라 바뀐다', () => {
     stage();
-    expect(subTitle()).toBe('감 잡기 · 스네어');
+    expect(subTitle()).toBe('감 잡기');
     cleanup();
     matching();
-    expect(subTitle()).toBe('숫자 맞추기 · 스네어');
+    expect(subTitle()).toBe('숫자 맞추기');
   });
 
   it('빛줄기는 카운트다운 동안 꺼져 있고 플레이에서 켜진다', () => {
@@ -259,7 +252,6 @@ describe('DynamicsStage 친 순간의 큰 숫자', () => {
     feel: [],
     targets: [],
     shots: [],
-    wrongPad: false,
     onQuit: () => undefined,
     ...over,
   });
@@ -305,25 +297,10 @@ describe('DynamicsStage 친 순간의 큰 숫자', () => {
 });
 
 describe('DynamicsStage 다른 패드 안내', () => {
-  it('감 잡기에서 wrongPad면 지금 차례 눈금에만 「스네어를 쳐 주세요」가 is-hint로 보인다', () => {
-    stage({ feel: [FEEL[0]], wrongPad: true });
-    expect(status(1)?.textContent).toBe('스네어를 쳐 주세요');
-    expect(status(1)?.className).toContain('is-hint');
-    expect(document.querySelectorAll('.is-hint')).toHaveLength(1);
-    expect(gauge(0).textContent).not.toContain('스네어를 쳐 주세요');
-    expect(gauge(2).textContent).not.toContain('스네어를 쳐 주세요');
-  });
-
-  it('숫자 맞추기에서도 지금 차례 눈금에만 보인다', () => {
-    matching({ shots: [match(0, 82)], wrongPad: true });
-    expect(status(1)?.textContent).toBe('스네어를 쳐 주세요');
-    expect(status(1)?.className).toContain('is-hint');
-    expect(document.querySelectorAll('.is-hint')).toHaveLength(1);
-  });
-
-  it('wrongPad가 아니면 안내가 없다', () => {
+  it('안내 문구와 안내 모양이 없다(손 타격은 모두 스네어로 들어온다)', () => {
     stage();
     expect(screen.queryByText('스네어를 쳐 주세요')).toBeNull();
+    expect(document.querySelector('.is-hint')).toBeNull();
   });
 });
 

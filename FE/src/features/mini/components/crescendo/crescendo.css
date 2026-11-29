@@ -48,10 +48,6 @@
   font-size: 15px;
   line-height: 1.4;
 }
-.mini-cres-sub.is-hint {
-  color: var(--warn);
-  font-weight: 700;
-}
 
 /* ---- 플레이: 본문 3열(지금까지 · 눈금 · 방금 친 세기). 상자 없이 무대 위에 바로 둔다 ---- */
 .mini-cres-board {

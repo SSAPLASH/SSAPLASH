@@ -292,11 +292,12 @@ export function bootstrapInput(): void {
       // 타격 진동은 스틱이 패드를 판정한 순간 직접 울린다(PLAY-006). 브라우저 명령은 늦게 도착해 진동이 겹치므로 보내지 않는다
     }
     useLive.setState((s) => ({ lastHit: hit, hitSeq: s.hitSeq + 1 }));
-    if (hitSoundActive()) pushTelemetry(hit);
+    // 덮어쓴 타격(미니게임 「아무 데나 치기」)은 위치가 실제 패드와 무관해 튜닝 기록·드리프트 보정에 넣지 않는다. 진단 줄에는 남긴다
+    if (hitSoundActive() && !hit.padOverridden) pushTelemetry(hit);
     // 모니터 진단: 구독자가 없으면 즉시 반환한다. 연주 화면은 tAudio를 이 뒤에 채우므로 hit 참조를 싣는다
     diagTap.publish({ type: 'resolved', hit });
     // 센서 타격의 방위각 오차를 모아 드리프트를 보정한다(소리·텔레메트리 뒤라 지연에 영향 없음)
-    if (isSensorSource(hit.source) && hit.stickId !== null) yawDriftMonitor.observe(hit, inputManager.profileFor(hit.stickId));
+    if (isSensorSource(hit.source) && hit.stickId !== null && !hit.padOverridden) yawDriftMonitor.observe(hit, inputManager.profileFor(hit.stickId));
   });
 
   // 기기 사이 시각 차이 경고(PLAY-006): 감시 상태를 store로 옮기고 시작·끝에 진단 줄을 남긴다. 센서 소스가 바뀌거나 내려가면 표본을 비운다

@@ -423,3 +423,84 @@ describe('InputManager 손별 프로필·기준 자세 초기화(PLAY-004)', () 
     im.dispose();
   });
 });
+
+describe('InputManager 패드 덮어쓰기(MODE-006)', () => {
+  it('꺼져 있으면 지금과 같다', async () => {
+    const { src, hits } = await setup('ble');
+    src.fire(hit({ pad: 'HIHAT', velocity: 90 }));
+    src.fire(hit({ pad: null, velocity: 90, pitch: 80, yaw: 170, timestamp: 500 }));
+    expect(hits[0]).toMatchObject({ pad: 'HIHAT', judgedBy: 'stick' });
+    expect(hits[0].padOverridden).toBeUndefined();
+    expect(hits[1].pad).toBeNull();
+  });
+
+  it('원래 패드가 있든 없든 손 타격을 스네어로 덮어쓰고 원래 판정은 firmwarePad·judgedBy에 남긴다', async () => {
+    const { im, src, hits } = await setup('ble');
+    im.setPadOverride('SNARE');
+    src.fire(hit({ pad: 'HIHAT', velocity: 90, timestamp: 100 }));
+    // 스틱이 판정 못 했고 앵커 반경 밖인 자세
+    src.fire(hit({ pad: null, velocity: 70, pitch: 80, yaw: 170, timestamp: 500 }));
+    expect(hits[0]).toMatchObject({ pad: 'SNARE', padOverridden: true, firmwarePad: 'HIHAT', judgedBy: 'stick', velocity: 90 });
+    expect(hits[1]).toMatchObject({ pad: 'SNARE', padOverridden: true, firmwarePad: null, velocity: 70 });
+    for (const h of hits) {
+      expect(h.distanceDeg).toBeUndefined();
+      expect(h.inside).toBeUndefined();
+      // 최종 패드가 스네어라 하이햇 페달 스냅샷을 붙이지 않는다
+      expect('hihatClosed' in h).toBe(false);
+    }
+  });
+
+  it('센서의 같은 손에서 60ms 안에 이어 온 타격은 패드를 비우고, 기준 시각은 받은 타격만 갱신한다', async () => {
+    const { im, src, hits } = await setup('ble');
+    im.setPadOverride('SNARE');
+    src.fire(hit({ pad: 'SNARE', velocity: 100, timestamp: 1000 }));
+    src.fire(hit({ pad: 'SMALL_TOM', velocity: 20, timestamp: 1040 }));
+    // 버린 1040이 기준이었다면 1090도 버려진다. 기준은 1000이다
+    src.fire(hit({ pad: 'SNARE', velocity: 80, timestamp: 1090 }));
+    // 다른 손은 간격과 무관하다
+    src.fire(hit({ stickId: 1, pad: 'SNARE', velocity: 80, timestamp: 1095 }));
+    expect(hits.map((h) => h.pad)).toEqual(['SNARE', null, 'SNARE', 'SNARE']);
+    expect(hits[1].padOverridden).toBeUndefined();
+    expect(hits[1].firmwarePad).toBe('SMALL_TOM');
+  });
+
+  it('간격은 수신 시각이 아니라 타격 시각으로 잰다', async () => {
+    const { im, src, hits } = await setup('ble');
+    im.setPadOverride('SNARE');
+    // 패킷이 묶여 같은 순간에 도착해도 타격 시각이 100ms 떨어져 있으면 둘 다 받는다
+    src.fire(hit({ pad: null, velocity: 80, timestamp: 1000, recvTime: 2000 }));
+    src.fire(hit({ pad: null, velocity: 80, timestamp: 1100, recvTime: 2000 }));
+    expect(hits.map((h) => h.pad)).toEqual(['SNARE', 'SNARE']);
+  });
+
+  it('키보드에는 튐 규칙을 걸지 않고, 킥·하이햇 페달 키는 덮어쓰지 않는다', async () => {
+    const { im, src, hits } = await setup('keyboard');
+    im.setPadOverride('SNARE');
+    src.fire(hit({ keyCode: 'KeyD', timestamp: 1000 }));
+    src.fire(hit({ keyCode: 'KeyF', timestamp: 1010 }));
+    src.fire(hit({ keyCode: 'Space', timestamp: 1020 }));
+    src.fire(hit({ keyCode: 'KeyB', timestamp: 1030 }));
+    expect(hits.map((h) => h.pad)).toEqual(['SNARE', 'SNARE', 'KICK', 'HIHAT_PEDAL']);
+    expect(hits.map((h) => h.padOverridden)).toEqual([true, true, undefined, undefined]);
+  });
+
+  it('페달 기기 타격은 덮어쓰지 않는다', async () => {
+    const { im, src, hits } = await setup('webserial');
+    im.setPadOverride('SNARE');
+    src.fire(hit({ stickId: null, foot: 3, pad: 'KICK', velocity: 100, timestamp: 1000 }));
+    expect(hits[0]).toMatchObject({ pad: 'KICK', foot: 3 });
+    expect(hits[0].padOverridden).toBeUndefined();
+  });
+
+  it('끄면 원래 판정으로 돌아가고, 다시 켜면 튐 기준 시각이 비어 있다', async () => {
+    const { im, src, hits } = await setup('ble');
+    im.setPadOverride('SNARE');
+    src.fire(hit({ pad: 'HIHAT', velocity: 90, timestamp: 1000 }));
+    im.setPadOverride(null);
+    src.fire(hit({ pad: 'HIHAT', velocity: 90, timestamp: 1010 }));
+    im.setPadOverride('SNARE');
+    src.fire(hit({ pad: 'HIHAT', velocity: 90, timestamp: 1020 }));
+    expect(hits.map((h) => h.pad)).toEqual(['SNARE', 'HIHAT', 'SNARE']);
+    expect(hits[1].padOverridden).toBeUndefined();
+  });
+});

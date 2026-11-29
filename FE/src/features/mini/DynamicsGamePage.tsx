@@ -27,9 +27,10 @@ import {
   roundRemark,
   worstShot,
 } from '@/features/mini/domain/dynamicsRound';
-import { VELOCITY_PAD, WRONG_PAD_HINT_MS, canStartVelocityGame, isWrongPad } from '@/features/mini/domain/velocityShot';
+import { canStartVelocityGame } from '@/features/mini/domain/velocityShot';
 import { useMiniRecords } from '@/features/mini/store/miniRecordStore';
 import { useMiniFlow } from '@/features/mini/useMiniFlow';
+import { useAnySnare } from '@/features/mini/useAnySnare';
 import { unlockAudio } from '@/runtime/audioUnlock';
 import { setSoundOnHit } from '@/runtime/hitSound';
 import { sensorRegistry } from '@/runtime/sensorRegistry';
@@ -40,6 +41,7 @@ import './mini.css';
 const GAME_NAME = '강약중강약';
 
 export function DynamicsGamePage() {
+  useAnySnare();
   useShell({ title: '미니게임' });
   const flow = useMiniFlow({ closingMs: DYNAMICS_CLOSING_MS });
   const { phase, startedAt, finish } = flow;
@@ -54,8 +56,6 @@ export function DynamicsGamePage() {
   // 숫자 맞추기가 시작된 시각(`performance.now()`)과 그때 뽑은 목표 3개. 감 잡기와 「내 세기」를 보이는 동안은 null·빈 값이다
   const [matchAt, setMatchAt] = useState<number | null>(null);
   const [targets, setTargets] = useState<readonly number[]>([]);
-  // 스네어가 아닌 패드를 친 횟수. 0이 아니면 「스네어를 쳐 주세요」를 보인다(스네어를 치거나 시간이 지나면 0으로 돌아간다)
-  const [wrongSeq, setWrongSeq] = useState(0);
   // 이 판을 시작할 때의 최고 기록. 결과 문구(갱신·동점·못 미침)는 이 값과 견준다
   const [previous, setPrevious] = useState<number | null>(null);
   // [그만하기]로 안내에 돌아왔으면 [시작하기]에 포커스를 준다
@@ -79,18 +79,8 @@ export function DynamicsGamePage() {
       const hit = s.lastHit;
       if (s.hitSeq === prev.hitSeq || !hit) return;
       setHits((list) => (list.some((h) => h.id === hit.id) ? list : [...list, hit]));
-      if (phase !== 'playing') return;
-      if (isWrongPad(hit)) setWrongSeq((n) => n + 1);
-      else if (hit.pad === VELOCITY_PAD) setWrongSeq(0);
     });
   }, [phase]);
-
-  // 다른 패드 안내는 잠깐만 보인다. 그사이 또 치면 시간을 다시 잰다
-  useEffect(() => {
-    if (wrongSeq === 0) return;
-    const timer = setTimeout(() => setWrongSeq(0), WRONG_PAD_HINT_MS);
-    return () => clearTimeout(timer);
-  }, [wrongSeq]);
 
   const feel = startedAt === null ? [] : collectFeel(startedAt, hits);
   const feelDone = feel.length >= DYNAMICS_SHOTS;
@@ -105,7 +95,6 @@ export function DynamicsGamePage() {
     if (phase !== 'playing' || !feelDone || matchAt !== null) return;
     const timer = setTimeout(() => {
       setTargets(makeMatchTargets(feelKey.split(',').map(Number), Math.random));
-      setWrongSeq(0);
       setMatchAt(performance.now());
     }, FEEL_REVIEW_MS);
     return () => clearTimeout(timer);
@@ -139,7 +128,6 @@ export function DynamicsGamePage() {
     setHits([]);
     setMatchAt(null);
     setTargets([]);
-    setWrongSeq(0);
     setPrevious(useMiniRecords.getState().best('dynamics')?.score ?? null);
   };
   const onStart = () => {
@@ -156,7 +144,6 @@ export function DynamicsGamePage() {
     setHits([]);
     setMatchAt(null);
     setTargets([]);
-    setWrongSeq(0);
     setReturned(true);
     flow.quit();
   };
@@ -171,7 +158,7 @@ export function DynamicsGamePage() {
           art={<DynamicsArt size="hero" />}
           cells={[
             { label: '한 판', value: `${DYNAMICS_SHOTS}+${DYNAMICS_SHOTS}`, unit: '타', note: '재기 3타, 맞추기 3타' },
-            { label: '치는 곳', value: '스네어', note: '스틱으로 친 것만 받아요' },
+            { label: '치는 곳', value: '어디든', note: '스틱으로 친 것만 받아요' },
             best === null
               ? { label: '내 최고 기록', value: '—', note: '이 브라우저에 저장돼요' }
               : { label: '내 최고 기록', value: formatDynamicsScore(best), note: '낮을수록 좋아요' },
@@ -218,7 +205,6 @@ export function DynamicsGamePage() {
         feel={feel}
         targets={targets}
         shots={shots}
-        wrongPad={wrongSeq > 0 && phase === 'playing' && step !== 'review'}
         onQuit={onQuit}
       />
     </main>
