@@ -18,6 +18,7 @@ import { useMiniRecords } from '@/features/mini/store/miniRecordStore';
 import { unlockAudio } from '@/runtime/audioUnlock';
 import { setSoundOnHit } from '@/runtime/hitSound';
 import { useKeyboardDrum } from '@/runtime/keyboardDrum';
+import { inputManager } from '@/runtime/sources';
 import { useAuth } from '@/store/authStore';
 import { useLive } from '@/store/liveStore';
 import { useSettings } from '@/store/settingsStore';
@@ -363,28 +364,16 @@ describe('안내 단계와 음원 받기', () => {
   });
 });
 
-describe('박자 맞추기 권유', () => {
-  it('센서 입력이고 기록·권유가 없으면 [시작하기]가 대화상자를 열고 시작하지 않는다', async () => {
+describe('박자 맞추기 안내', () => {
+  it('박자 맞추기 기록이 없어도 [시작하기]를 누르면 창 없이 바로 시작한다', async () => {
     useSettings.setState({ sensorKind: 'webserial' });
     await openReady();
     clickStart();
-    expect(screen.getByTestId('timing-dialog')).toBeTruthy();
-    expect(introShown()).toBe(true);
-    expect(countdownValue()).toBeNull();
-    expect(oneShotAudio.playHead).not.toHaveBeenCalled();
-    expect(unlockAudio).not.toHaveBeenCalled();
-  });
-
-  it('대화상자를 닫으면 권유를 건너뛴 것으로 남기고, 다시 [시작하기]를 누르면 시작한다', async () => {
-    useSettings.setState({ sensorKind: 'webserial' });
-    await openReady();
-    clickStart();
-    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
     expect(screen.queryByTestId('timing-dialog')).toBeNull();
-    expect(useSettings.getState().timingCalPrompt).toBe('skipped');
-    expect(countdownValue()).toBeNull();
-    clickStart();
+    expect(introShown()).toBe(false);
     expect(countdownValue()).toBe('3');
+    expect(unlockAudio).toHaveBeenCalledTimes(1);
+    expect(useSettings.getState().timingCalPrompt).toBe('none');
   });
 
   it('센서 입력이고 박자 맞추기를 안 했으면 안내에 한 줄과 [박자 맞추기]가 보이고 누르면 대화상자가 열린다', async () => {
@@ -837,5 +826,16 @@ describe('끊김', () => {
     });
     expect(introShown()).toBe(false);
     expect(headlineLines()).toEqual(['잘 듣고', '기다리세요']);
+  });
+});
+
+describe('아무 데나 치기', () => {
+  it('화면에 들어오면 켜지고 떠나면 꺼진다', () => {
+    const spy = vi.spyOn(inputManager, 'setPadOverride');
+    const view = open();
+    expect(spy).toHaveBeenCalledWith('SNARE');
+    view.unmount();
+    expect(spy).toHaveBeenLastCalledWith(null);
+    spy.mockRestore();
   });
 });
