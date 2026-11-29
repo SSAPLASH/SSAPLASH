@@ -18,7 +18,6 @@ function stage(over: Partial<StageProps> = {}) {
     phase: 'playing',
     countdown: null,
     run: progress([]),
-    wrongPad: false,
     onQuit: () => undefined,
     ...over,
   };
@@ -143,11 +142,11 @@ describe('CrescendoStage 숫자의 내려앉음', () => {
   });
 
   it('계단 수가 바뀌면 두 숫자가 새 요소가 되고, 같으면 그대로다', () => {
-    const props = { phase: 'playing' as const, countdown: null, wrongPad: false, onQuit: () => undefined };
+    const props = { phase: 'playing' as const, countdown: null, onQuit: () => undefined };
     const { rerender } = render(<CrescendoStage {...props} run={progress([30])} />);
     const countEl = screen.getByTestId('mini-cres-count');
     const lastEl = last();
-    rerender(<CrescendoStage {...props} run={progress([30])} wrongPad />);
+    rerender(<CrescendoStage {...props} run={progress([30])} />);
     expect(screen.getByTestId('mini-cres-count')).toBe(countEl);
     expect(last()).toBe(lastEl);
     rerender(<CrescendoStage {...props} run={progress([30, 42])} />);
@@ -168,28 +167,14 @@ describe('CrescendoStage 빛줄기와 머리 줄', () => {
     expect(document.querySelector('.free-lights')?.className).toContain('is-on');
   });
 
-  it('머리 줄 보조 글이 「스네어 · 같거나 약하면 끝」이다', () => {
+  it('머리 줄 보조 글이 「같거나 약하면 끝」이다', () => {
     stage();
-    expect(screen.getByTestId('mini-cres-meta').textContent).toBe('스네어 · 같거나 약하면 끝');
+    expect(screen.getByTestId('mini-cres-meta').textContent).toBe('같거나 약하면 끝');
   });
 });
 
 describe('CrescendoStage 다른 패드 안내', () => {
-  it('wrongPad면 머리 아래가 「스네어를 쳐 주세요」(role=status)이고 원래 글은 없다', () => {
-    stage({ run: progress([30]), wrongPad: true });
-    const hint = screen.getByText('스네어를 쳐 주세요');
-    expect(hint.getAttribute('role')).toBe('status');
-    expect(hint.className).toContain('is-hint');
-    expect(screen.queryByText('조금만 더 세게 치세요.')).toBeNull();
-  });
-
-  it('첫 타 전에도 wrongPad면 안내가 원래 글을 대신한다', () => {
-    stage({ wrongPad: true });
-    expect(screen.getByText('스네어를 쳐 주세요')).toBeTruthy();
-    expect(screen.queryByText('약할수록 오를 계단이 많아요.')).toBeNull();
-  });
-
-  it('wrongPad가 아니면 안내가 없고 머리 아래 글에는 role이 없다', () => {
+  it('안내 문구가 없고 머리 아래 글에는 role이 없다(손 타격은 모두 스네어로 들어온다)', () => {
     stage({ run: progress([30]) });
     expect(screen.queryByText('스네어를 쳐 주세요')).toBeNull();
     expect(screen.getByText('조금만 더 세게 치세요.').getAttribute('role')).toBeNull();

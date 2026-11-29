@@ -13,6 +13,7 @@ import { useMiniRecords } from '@/features/mini/store/miniRecordStore';
 import { unlockAudio } from '@/runtime/audioUnlock';
 import { setSoundOnHit } from '@/runtime/hitSound';
 import { useKeyboardDrum } from '@/runtime/keyboardDrum';
+import { inputManager } from '@/runtime/sources';
 import { sensorRegistry } from '@/runtime/sensorRegistry';
 import { useAuth } from '@/store/authStore';
 import { useLive } from '@/store/liveStore';
@@ -213,7 +214,7 @@ describe('안내 단계', () => {
     expect(cell('한 판')).toContain('3+3');
     expect(cell('한 판')).toContain('타');
     expect(cell('한 판')).toContain('재기 3타, 맞추기 3타');
-    expect(cell('치는 곳')).toContain('스네어');
+    expect(cell('치는 곳')).toContain('어디든');
     expect(cell('내 최고 기록')).not.toBeNull();
     expect(screen.queryByTestId('mini-dyn-prompt')).toBeNull();
   });
@@ -424,28 +425,13 @@ describe('감 잡기', () => {
     expect(status(0)?.className).not.toContain('is-hint');
   });
 
-  it('센서의 다른 패드(하이햇) 타격은 받지 않고 지금 차례에 「스네어를 쳐 주세요」를 보였다가 1.5초 뒤 되돌린다', () => {
+  it('센서의 다른 패드(하이햇) 타격은 받지 않고 안내도 없다', () => {
     open();
     const t0 = toPlaying();
     emit({ pad: 'HIHAT', tHit: t0 + GAP });
     expect(states()).toEqual(['current', 'next', 'next']);
-    expect(status(0)?.textContent).toBe('스네어를 쳐 주세요');
-    expect(status(0)?.className).toContain('is-hint');
-    expect(status(1)?.textContent).toBe('다음');
-    advance(1499);
-    expect(status(0)?.textContent).toBe('스네어를 쳐 주세요');
-    advance(1);
     expect(status(0)?.textContent).toBe('지금 칠 차례');
-  });
-
-  it('스네어를 치면 안내가 바로 사라진다', () => {
-    open();
-    const t0 = toPlaying();
-    emit({ pad: 'HIHAT', tHit: t0 + GAP });
-    expect(status(0)?.textContent).toBe('스네어를 쳐 주세요');
-    emit({ tHit: t0 + GAP * 2, velocity: 42 });
-    expect(states()).toEqual(['done', 'current', 'next']);
-    expect(status(1)?.textContent).toBe('지금 칠 차례');
+    expect(screen.queryByText('스네어를 쳐 주세요')).toBeNull();
     expect(document.querySelector('.is-hint')).toBeNull();
   });
 
@@ -515,7 +501,7 @@ describe('내 세기 보이기(사이)', () => {
     expect(prompt()).toBe('69에 맞춰 한 번.');
   });
 
-  it('사이에는 다른 패드 안내도 나오지 않고, 숫자 맞추기가 시작되면 남아 있지 않다', () => {
+  it('사이에는 다른 패드 안내도 나오지 않는다', () => {
     open();
     const t0 = toPlaying();
     hitAll(t0, FEEL);
@@ -564,30 +550,14 @@ describe('숫자 맞추기', () => {
     expect(states()).toEqual(['done', 'done', 'current']);
   });
 
-  it('키보드·패드 없음 타격은 받지 않고, 다른 패드 안내는 지금 차례에 보였다가 1.5초 뒤 사라진다', () => {
+  it('키보드·패드 없음·다른 패드 타격은 받지 않고 안내도 없다', () => {
     open();
     const m0 = toMatch();
     emit({ source: 'keyboard', tHit: m0 + GAP });
     emit({ pad: null, tHit: m0 + GAP });
-    expect(states()).toEqual(['current', 'next', 'next']);
-    expect(document.querySelector('.is-hint')).toBeNull();
     emit({ pad: 'HIHAT', tHit: m0 + GAP });
     expect(states()).toEqual(['current', 'next', 'next']);
-    expect(status(0)?.textContent).toBe('스네어를 쳐 주세요');
-    expect(status(0)?.className).toContain('is-hint');
-    advance(1499);
-    expect(status(0)?.textContent).toBe('스네어를 쳐 주세요');
-    advance(1);
     expect(status(0)?.textContent).toBe('지금 칠 차례');
-  });
-
-  it('스네어를 치면 다른 패드 안내가 바로 사라진다', () => {
-    open();
-    const m0 = toMatch();
-    emit({ pad: 'HIHAT', tHit: m0 + GAP });
-    expect(status(0)?.textContent).toBe('스네어를 쳐 주세요');
-    emit({ tHit: m0 + GAP * 2, velocity: 63 });
-    expect(states()).toEqual(['done', 'current', 'next']);
     expect(document.querySelector('.is-hint')).toBeNull();
   });
 
@@ -889,5 +859,16 @@ describe('[그만하기]와 화면 이탈', () => {
         { target: 47, actual: 45 },
       ],
     });
+  });
+});
+
+describe('아무 데나 치기', () => {
+  it('화면에 들어오면 켜지고 떠나면 꺼진다', () => {
+    const spy = vi.spyOn(inputManager, 'setPadOverride');
+    const view = open();
+    expect(spy).toHaveBeenCalledWith('SNARE');
+    view.unmount();
+    expect(spy).toHaveBeenLastCalledWith(null);
+    spy.mockRestore();
   });
 });

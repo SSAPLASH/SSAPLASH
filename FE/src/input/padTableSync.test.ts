@@ -5,7 +5,7 @@ import type { InputSourceKind, SourceState } from '@/domain/events';
 import { STICK_PADS, type PadId } from '@/domain/kit/pads';
 import { BaseInputSource } from './source/InputSource';
 import { packetTap } from './packetTap';
-import { padTableSync } from './padTableSync';
+import { ANY_DIRECTION_TABLE, padTableSync } from './padTableSync';
 
 class MockSource extends BaseInputSource {
   readonly kind = 'ws' as InputSourceKind;
@@ -71,6 +71,45 @@ const connected = () => {
   src.set('connected');
   return src;
 };
+
+describe('padTableSync pushEntries(MODE-006 전 방향 표)', () => {
+  it('전 방향 표는 한 패킷(지우고 시작, 2개)으로 나가고 반경 100°는 200으로 실린다', () => {
+    const src = connected();
+    padTableSync.pushEntries(ANY_DIRECTION_TABLE, { stickId: 0 });
+    expect(src.sent).toHaveLength(1);
+    const b = src.sent[0];
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    expect([b[0], b[1]]).toEqual([0x15, 0x82]);
+    // SNARE(2): 고도 0, 방위 0 / SMALL_TOM(3): 고도 0, 방위 180
+    expect([b[2], v.getInt16(3, true), v.getInt16(5, true), b[7]]).toEqual([2, 0, 0, 200]);
+    expect([b[8], v.getInt16(9, true), v.getInt16(11, true), b[13]]).toEqual([3, 0, 18000, 200]);
+    expect(src.targets).toEqual([0]);
+    expect(last[0]).toMatchObject({ sent: 2, acked: null, target: 0 });
+  });
+
+  it('서로 반대 방향 두 점이라 어느 방향이든 가까운 쪽까지 90° 이하다', () => {
+    const [a, b] = ANY_DIRECTION_TABLE;
+    expect(a.pad).not.toBe(b.pad);
+    expect([a.elevationDeg, b.elevationDeg]).toEqual([0, 0]);
+    expect(Math.abs(a.azimuthDeg - b.azimuthDeg)).toBe(180);
+    expect(Math.min(a.radiusDeg, b.radiusDeg)).toBeGreaterThanOrEqual(90);
+  });
+
+  it('프로필 표와 번갈아 보내면 표가 바뀔 때마다 나가고, 같은 표는 생략한다', () => {
+    const src = connected();
+    padTableSync.push(profile(['SNARE', 'HIHAT']), { stickId: 0 });
+    padTableSync.pushEntries(ANY_DIRECTION_TABLE, { stickId: 0 });
+    padTableSync.pushEntries(ANY_DIRECTION_TABLE, { stickId: 0 });
+    padTableSync.push(profile(['SNARE', 'HIHAT']), { stickId: 0 });
+    expect(src.sent).toHaveLength(3);
+  });
+
+  it('빈 목록이면 지우기 전용 패킷이 나간다', () => {
+    const src = connected();
+    padTableSync.pushEntries([], { stickId: 1 });
+    expect(src.sent.map((x) => [...x])).toEqual([[0x15, 0x80]]);
+  });
+});
 
 describe('padTableSync push', () => {
   it('7앵커 → 패킷당 2개로 4패킷, 첫 패킷은 지우고 시작, 모두 그 손으로 ROUTE', () => {

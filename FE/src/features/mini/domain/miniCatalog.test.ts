@@ -8,9 +8,9 @@ describe('MINI_CATALOG', () => {
     expect(MINI_CATALOG[0]).toEqual({
       id: 'speed',
       name: '누구보다 빠르게',
-      rule: '제한 시간 동안 스네어 가장 많이 치기',
+      rule: '제한 시간 동안 가장 많이 치기',
       tag: '5초 · 10초',
-      description: '스네어를 친 것만 셉니다. 카운트다운이 끝나면 바로 시작해요.',
+      description: '어디를 쳐도 셉니다. 카운트다운이 끝나면 바로 시작해요.',
       unit: '타',
       better: 'higher',
       // 기록은 제한 시간별이다. 10초는 갈래 없는 기록이라 id가 없다
@@ -136,7 +136,7 @@ describe('description(게임 방법 설명)', () => {
   });
 
   it('인간 메트로놈의 설명은 예비 박 8개·타격 16번을 적는다', () => {
-    expect(miniGameInfo('tempo').description).toBe('예비 박 8개를 듣고, 소리가 꺼지면 같은 빠르기로 16번 치세요. 어느 패드를 쳐도 돼요.');
+    expect(miniGameInfo('tempo').description).toBe('예비 박 8개를 듣고, 소리가 꺼지면 같은 빠르기로 16번 치세요. 어디를 쳐도 돼요.');
   });
 
   it('나머지 게임의 설명은 안내 화면에 있던 글 그대로다', () => {

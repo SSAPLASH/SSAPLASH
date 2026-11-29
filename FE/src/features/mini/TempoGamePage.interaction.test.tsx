@@ -15,6 +15,7 @@ import { TempoGamePage } from '@/features/mini/TempoGamePage';
 import { unlockAudio } from '@/runtime/audioUnlock';
 import { setSoundOnHit } from '@/runtime/hitSound';
 import { useKeyboardDrum } from '@/runtime/keyboardDrum';
+import { inputManager } from '@/runtime/sources';
 import { useAuth } from '@/store/authStore';
 import { useLive } from '@/store/liveStore';
 
@@ -878,3 +879,14 @@ function toLastClickFromCountdown(): Round {
 function bpmFromOverline(): number {
   return Number(/(\d+) BPM$/.exec(document.querySelector('.mini-overline')?.textContent ?? '')?.[1]);
 }
+
+describe('아무 데나 치기', () => {
+  it('화면에 들어오면 켜지고 떠나면 꺼진다', () => {
+    const spy = vi.spyOn(inputManager, 'setPadOverride');
+    const view = open();
+    expect(spy).toHaveBeenCalledWith('SNARE');
+    view.unmount();
+    expect(spy).toHaveBeenLastCalledWith(null);
+    spy.mockRestore();
+  });
+});
