@@ -34,7 +34,7 @@ AI가 만든 **채보**를 따라 연주하며 **코칭**으로 실력을 쌓는
 
 <br/>
 
-<img src="./Docs/images/landing.png" alt="SSAPLASH 랜딩 화면" width="100%">
+<img src="./Docs/images/landing.gif" alt="SSAPLASH 랜딩 화면을 위에서 아래로 스크롤하는 모습" width="100%">
 
 </div>
 
