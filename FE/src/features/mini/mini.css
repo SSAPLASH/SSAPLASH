@@ -1,0 +1,945 @@
+/* 미니게임 (Figma 12 미니게임 — 목록 1181:37608, 안내 1182:37832, 카운트다운 1182:38036, 플레이 1182:38163, 결과 1182:38353) */
+
+.mini-page {
+  /* 빛줄기(StageBeam)의 기준 */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-l);
+  color: var(--text-1);
+  min-width: 0;
+  /* 게임 화면의 강조색(설계 MODE-006-minigame-speed-ui D3). 게임 색(--mini-c)이 있으면 그 색, 없으면 브랜드 색이다.
+   * 게임 색은 그 게임 화면의 <main data-game>이 켠다. 강조색 면 위의 글자는 어두운 잉크다(목록 큰 카드와 같은 짝) */
+  --mini-accent: var(--mini-c, var(--brand));
+  --mini-accent-text: var(--mini-c, var(--brand-text));
+  --mini-accent-ink: var(--brand-on);
+  /* 가장 좋은 상태의 색: 연보라. 「누구보다 빠르게」의 달아오름 끝 색과 「강약중강약」의 딱 맞음이 같이 쓴다 */
+  --mini-peak: #b3a3ff;
+}
+
+/* 큰 제목 두 줄·설명 (목록·안내·결과 공통) */
+.mini-headline {
+  margin: 0;
+  font-size: clamp(34px, 4.6vw, 52px);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  /* 한글을 어절 단위로 줄바꿈한다. 한 어절이 폭을 넘을 때만 글자에서 끊는다 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.mini-headline > span {
+  display: block;
+}
+.mini-lede {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 18px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.mini-overline {
+  color: var(--mini-accent-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* 「← 미니게임」 */
+.mini-page .mini-back {
+  align-self: flex-start;
+  margin-left: calc(var(--space-s) * -1);
+  color: var(--mini-accent-text);
+}
+
+/* ---- 목록 (설계 MODE-006-minigame-list-ui) ----
+ * 큰 카드(고른 게임) + 고르기 카드 줄. 모서리 34·26·18과 캡슐 버튼은 이 화면에서만 쓴다(D9·D11).
+ * 게임별 색은 목록의 카드와, 게임 화면의 <main data-game>(그 게임의 강조색)이 쓴다.
+ */
+.mini-page,
+.main[data-game] {
+  /* 게임별 색. 초록·빨강은 판정색(Good·Miss)이라 쓰지 않는다 */
+  --mini-c-speed: #ff9230;
+  --mini-c-dynamics: #ff8ac4;
+  --mini-c-sight: #0091ff;
+  --mini-c-tempo: #96a0ff;
+  --mini-c-crescendo: #00c3d0;
+  --mini-c-oneshot: #fedf43;
+}
+.mini-page [data-game='speed'],
+.main[data-game='speed'] {
+  --mini-c: var(--mini-c-speed);
+}
+.mini-page [data-game='dynamics'],
+.main[data-game='dynamics'] {
+  --mini-c: var(--mini-c-dynamics);
+}
+.mini-page [data-game='sight'],
+.main[data-game='sight'] {
+  --mini-c: var(--mini-c-sight);
+}
+.mini-page [data-game='tempo'],
+.main[data-game='tempo'] {
+  --mini-c: var(--mini-c-tempo);
+}
+.mini-page [data-game='crescendo'],
+.main[data-game='crescendo'] {
+  --mini-c: var(--mini-c-crescendo);
+}
+.mini-page [data-game='oneshot'],
+.main[data-game='oneshot'] {
+  --mini-c: var(--mini-c-oneshot);
+}
+.mini-list-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  padding-bottom: var(--space-s);
+}
+.mini-list-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  min-width: 0;
+}
+.mini-list-note {
+  margin: 0;
+  padding: 0 10px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* 큰 카드: 게임 색 면 위에 어두운 잉크(--brand-on)로 그린다. 흰 글자는 주황·노랑에서 대비가 모자란다(D10) */
+.mini-hero {
+  --mini-ink: var(--brand-on);
+  --mini-ink-2: color-mix(in srgb, var(--brand-on) 72%, transparent);
+  --mini-art-base: color-mix(in srgb, var(--brand-on) 55%, transparent);
+  --mini-art-mid: color-mix(in srgb, var(--brand-on) 75%, transparent);
+  --mini-art-strong: var(--brand-on);
+  --mini-art-hot: var(--brand-on);
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  box-sizing: border-box;
+  background: var(--mini-c);
+  border-radius: 34px;
+  color: var(--mini-ink);
+  transition: background-color var(--motion-fade) var(--ease-out);
+}
+.mini-hero-main {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  min-width: 0;
+  min-height: 240px;
+  padding: 18px 12px 18px 20px;
+  box-sizing: border-box;
+}
+.mini-hero-tag {
+  align-self: flex-start;
+  padding: 5px 12px;
+  background: color-mix(in srgb, var(--mini-ink) 12%, transparent);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.mini-hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+  word-break: keep-all;
+}
+.mini-hero-name {
+  margin: 0;
+  font-size: clamp(28px, 3.4vw, 40px);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.mini-hero-rule {
+  margin: 0;
+  color: var(--mini-ink-2);
+  font-size: 18px;
+  line-height: 1.5;
+}
+.mini-hero-art {
+  margin-top: auto;
+  padding-top: var(--space-s);
+}
+/* 큰 카드의 그림은 높이를 낮춰 카드 높이를 줄인다(가로는 비율대로 따라간다) */
+.mini-hero-art > .mini-art {
+  width: auto;
+  height: 92px;
+}
+/* 오른쪽 칸. 모서리 = 바깥 모서리(34) − 안쪽 여백(12) */
+.mini-hero-side {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  min-width: 0;
+  padding: 16px var(--space-l);
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--mini-ink) 8%, transparent);
+  border-radius: 22px;
+}
+.mini-hero-how {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mini-hero-label {
+  margin: 0;
+  color: var(--mini-ink-2);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.mini-hero-desc {
+  margin: 0;
+  /* 게임을 바꿔도 큰 카드 높이가 그대로이도록 설명 두 줄 자리를 늘 잡아 둔다 */
+  min-height: calc(2em * 1.55);
+  font-size: 19px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+/* 기록 줄도 가장 많은 게임(두 줄) 자리를 늘 잡아 둔다. 한 줄 = 위아래 여백 12 + 값 41 + 선 1 */
+.mini-hero-rows {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(2 * (12px + 41px + 1px));
+  margin: 0;
+}
+.mini-hero-row {
+  display: flex;
+  align-items: baseline;
+  /* 이름과 값이 한 줄에 다 들어가지 않으면(좁은 화면·긴 곡 이름) 값이 다음 줄로 내려간다. 이름을 글자 사이에서 끊지 않는다 */
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding: 6px 0;
+  border-top: 1px solid color-mix(in srgb, var(--mini-ink) 16%, transparent);
+}
+.mini-hero-row-label {
+  min-width: 0;
+  word-break: keep-all;
+  color: var(--mini-ink-2);
+  font-size: 17px;
+  line-height: 1.4;
+}
+.mini-hero-row-value {
+  flex: none;
+  margin: 0;
+}
+.mini-hero-value {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-family: var(--font-num);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.mini-hero-unit {
+  color: var(--mini-ink-2);
+  font-family: var(--font);
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.mini-hero-empty {
+  color: var(--mini-ink-2);
+  font-size: 17px;
+  line-height: 41px;
+}
+/* [시작]: 공용 Button의 모양은 그대로 두고 이 자리에서만 캡슐·잉크 면으로 바꾼다(D11) */
+.mini-hero .mini-hero-start {
+  align-self: flex-end;
+  min-width: 128px;
+  margin-top: auto;
+  background: var(--mini-ink);
+  border-color: transparent;
+  border-radius: 999px;
+  color: var(--text-1);
+  font-size: 16px;
+}
+.mini-hero .mini-hero-start:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--mini-ink) 86%, var(--text-1));
+}
+.mini-hero .mini-hero-start:focus-visible {
+  outline-color: var(--mini-ink);
+}
+
+/* 고르기 카드 줄. 다섯 장이면 한 줄에 다섯 칸, 좁아지면 줄이 나뉜다 */
+.mini-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-m);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mini-grid-item {
+  display: flex;
+  min-width: 0;
+}
+/* 카드 전체가 버튼이다. 전역 button 규칙(테두리·모서리·여백)을 이 값으로 덮는다 */
+.mini-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  min-width: 0;
+  padding: 10px 10px 18px;
+  box-sizing: border-box;
+  background: var(--surface-1);
+  border: 0;
+  border-radius: 26px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-1);
+  font-family: var(--font);
+  text-align: left;
+  word-break: keep-all;
+  transition:
+    background-color var(--motion-fast),
+    box-shadow var(--motion-fast),
+    transform var(--motion-press);
+}
+.mini-card:hover {
+  background: var(--surface-2);
+}
+/* 고름 표시: 게임 색 안쪽 선(색만으로 알리지 않도록 aria-pressed를 같이 둔다) */
+.mini-card.is-selected {
+  box-shadow: inset 0 0 0 2px var(--mini-c);
+}
+/* 그림 칸. 그림은 왼쪽 아래, 꼬리표는 오른쪽 위에 둔다 */
+.mini-card-art {
+  --mini-art-base: color-mix(in srgb, var(--text-1) 50%, transparent);
+  --mini-art-mid: color-mix(in srgb, var(--text-1) 75%, transparent);
+  --mini-art-strong: var(--mini-c);
+  --mini-art-hot: var(--mini-c);
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: 110px;
+  padding: 0 18px 18px;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--mini-c) 16%, var(--surface-1));
+  border-radius: 18px;
+}
+.mini-card-tag {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 3px 10px;
+  background: color-mix(in srgb, var(--text-1) 14%, transparent);
+  border-radius: 999px;
+  color: var(--text-1);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.mini-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 8px;
+}
+.mini-card-name {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.mini-card-rule {
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.mini-card-best {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin-top: auto;
+  padding: 0 8px;
+}
+.mini-card-label {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.mini-card-value {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  font-family: var(--font-num);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.mini-card-unit,
+.mini-card-variant {
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.mini-card-empty {
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 36px;
+}
+
+/* ---- 숫자 칸 묶음 (안내·결과) ---- */
+.mini-cells {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: var(--space-l) 0;
+  /* 글래스 판: 자유 연습 반주 바·드럼 세팅 조작부와 같은 재료 */
+  background: var(--surface-float);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+.mini-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 28px;
+}
+.mini-cell + .mini-cell {
+  border-left: 1px solid var(--line);
+}
+.mini-cell-label {
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.mini-cell-value {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-family: var(--font-num);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.mini-cell-unit {
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 500;
+}
+.mini-cell-note {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* ---- 안내 ---- */
+/* 화면 높이를 채워 본문이 세로 가운데에 놓이고 빛줄기가 화면 아래까지 내려온다(TopBar 56 + 본문 여백 28×2) */
+.mini-intro {
+  min-height: calc(100dvh - 112px);
+  box-sizing: border-box;
+}
+.mini-intro-body {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  margin-block: auto;
+  padding-top: var(--space-xl);
+}
+.mini-intro-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-xl);
+}
+.mini-intro-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  min-width: 0;
+}
+.mini-intro-art {
+  position: relative;
+  flex: none;
+  /* 그림의 강조 도형은 강조색으로 그린다 */
+  --mini-art-hot: var(--mini-accent);
+}
+/* 그림 뒤에 강조색 빛을 옅게 깐다(강조 도형이 있는 오른쪽에 치우쳐) */
+.mini-intro-art::before {
+  content: '';
+  position: absolute;
+  /* 오른쪽은 본문 여백(40px) 안에서 끝나게 잡아 화면 끝에서 잘리지 않는다 */
+  inset: -80px -40px;
+  background: radial-gradient(ellipse 45% 50% at 70% 50%, color-mix(in srgb, var(--mini-accent) 16%, transparent), transparent 70%);
+  pointer-events: none;
+}
+/* 그림은 빛 위에 그린다 */
+.mini-intro-art > .mini-art {
+  position: relative;
+}
+/* 등장: 글 → 그림 → 숫자 칸 → 버튼 줄 순서로 떠오른다(덩어리마다 60ms). 시간은 토큰이라 모션 줄이기에서는 페이드만 남는다 */
+.mini-intro-text,
+.mini-intro-art,
+.mini-intro .mini-cells,
+.mini-intro-actions {
+  animation:
+    motion-fade-in var(--motion-fade) var(--ease-out) both,
+    motion-rise-in var(--motion-move) var(--ease-out) both;
+}
+.mini-intro-art {
+  animation-delay: 60ms;
+}
+.mini-intro .mini-cells {
+  animation-delay: 120ms;
+}
+.mini-intro-actions {
+  animation-delay: 180ms;
+}
+.mini-intro-cta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-s) var(--space-m);
+}
+.mini-intro-msg {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-s) var(--space-m);
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.mini-intro-msg > span {
+  margin: 0;
+}
+.mini-intro-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+}
+
+/* ---- 결과 머리 ---- */
+.mini-result-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-xl);
+  padding-top: var(--space-s);
+}
+/* 등장: 머리 왼쪽 → 점수 → 숫자 칸 → 차트 판 */
+.mini-result-left,
+.mini-score,
+.mini-result-hero ~ .mini-cells,
+.mini-result-hero ~ .mini-chart-panel {
+  animation:
+    motion-fade-in var(--motion-fade) var(--ease-out) both,
+    motion-rise-in var(--motion-move) var(--ease-out) both;
+}
+.mini-score {
+  animation-delay: 60ms;
+}
+.mini-result-hero ~ .mini-cells {
+  animation-delay: 120ms;
+}
+.mini-result-hero ~ .mini-chart-panel {
+  animation-delay: 180ms;
+}
+.mini-result-left {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  min-width: 0;
+}
+.mini-result-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+}
+.mini-pill {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.mini-pill-new,
+.mini-pill-good {
+  background: color-mix(in srgb, var(--good) 16%, transparent);
+  color: var(--good);
+}
+.mini-pill-bad {
+  background: color-mix(in srgb, var(--miss) 16%, transparent);
+  color: var(--miss);
+}
+.mini-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+}
+.mini-score {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+.mini-score-label,
+.mini-score-note {
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.mini-score-value {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--font-num);
+  font-size: clamp(64px, 9vw, 88px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.mini-score-unit {
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/* ---- 결과 본문 ---- */
+.mini-chart-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-l);
+  padding: var(--space-l) 28px 28px;
+  background: var(--surface-float);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+.mini-chart-title {
+  margin: 0;
+  font-size: 20px;
+}
+
+/* ---- 플레이 ---- */
+.mini-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  min-height: calc(100dvh - 112px);
+  box-sizing: border-box;
+}
+/* 머리 줄: 자유 연습 .free-stage-head와 같은 모양(제목 15px + 보조 글 12px + 오른쪽 버튼) */
+.mini-stage-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-m);
+  min-height: 36px;
+}
+.mini-stage-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.mini-stage-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.mini-stage-sub {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mini-stage-body {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-l);
+  min-height: 0;
+}
+/* 카운트다운(3·2·1)과 친 순간의 큰 숫자처럼 무대 전체에 겹치는 것은 무대 한가운데에 놓는다.
+ * 빛줄기 뒤의 내용을 올리는 아래 규칙(position: relative)보다 앞서도록 선택자를 무대에 묶는다 */
+.mini-page.mini-stage > .play-countdown {
+  position: absolute;
+  z-index: 10;
+}
+/* 플레이 화면의 3·2·1: 글꼴은 공용 Countdown의 굵은 숫자 그대로이고, 숫자마다 또렷하게 나타났다가 1초에 걸쳐
+ * 흰색에서 강조색으로 물들며 사라진다. 숫자 하나의 길이(1초)는 domain/miniFlow의 COUNTDOWN_STEP_MS와 같다.
+ * 자간을 좁힌 만큼 글자가 오른쪽으로 밀리므로 그만큼 여백을 주어 숫자가 정확히 가운데에 온다 */
+.mini-stage .play-countdown-value:not([data-value='go']) {
+  margin-right: 0.05em;
+  text-shadow: 0 0 28px color-mix(in srgb, var(--mini-accent) 30%, transparent);
+  animation:
+    mini-count-fade 1000ms linear both,
+    mini-count-settle var(--motion-move) var(--ease-out) both;
+}
+@keyframes mini-count-fade {
+  0% {
+    opacity: 0;
+    color: var(--text-1);
+  }
+  12% {
+    opacity: 1;
+    color: var(--text-1);
+  }
+  35% {
+    opacity: 1;
+    color: var(--text-1);
+  }
+  100% {
+    opacity: 0;
+    color: var(--mini-accent-text);
+  }
+}
+/* scale 1.08 → 1 (모션 줄이기에서는 시간이 0이라 사라지는 것만 남는다) */
+@keyframes mini-count-settle {
+  from {
+    transform: scale(1.08);
+  }
+}
+/* ---- 게임 화면 공용 재료 (설계 MODE-006-minigame-speed-ui D1·D2) ----
+ * 자유 연습·드럼 세팅의 값을 그대로 쓴다: 빛줄기 무대, 알약 버튼, 글래스 세그먼트.
+ * tokens.css·components/ui/*는 건드리지 않고 게임 화면(.mini-page 가운데 목록이 아닌 것) 범위에서 덮는다.
+ */
+/* 빛줄기(.free-lights, z 0)가 깔린 화면(플레이 무대)에서는 뒤따르는 내용을 그 위로 올린다 */
+.mini-page > .free-lights ~ * {
+  position: relative;
+  z-index: 1;
+}
+/* 버튼: 알약형. 주 버튼은 강조색 면에 어두운 잉크와 옅은 번짐, 보조는 옅은 채움(테두리 없음) */
+.mini-page:not(.mini-list) .ui-btn {
+  border-color: transparent;
+  border-radius: 999px;
+}
+.mini-page:not(.mini-list) .ui-btn:focus-visible {
+  outline-color: var(--mini-accent);
+}
+.mini-page:not(.mini-list) .ui-btn-md {
+  height: 46px;
+  padding: 0 24px;
+  font-size: 15px;
+}
+.mini-page:not(.mini-list) .ui-btn-sm {
+  padding-left: 14px;
+  padding-right: 14px;
+}
+.mini-page:not(.mini-list) .ui-btn-primary {
+  background: var(--mini-accent);
+  color: var(--mini-accent-ink);
+}
+.mini-page:not(.mini-list) .ui-btn-primary:not(:disabled) {
+  box-shadow: 0 0 24px color-mix(in srgb, var(--mini-accent) 30%, transparent);
+}
+.mini-page:not(.mini-list) .ui-btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--mini-accent) 86%, var(--text-1));
+}
+.mini-page:not(.mini-list) .ui-btn-secondary {
+  background: color-mix(in srgb, var(--text-1) 10%, transparent);
+}
+.mini-page:not(.mini-list) .ui-btn-secondary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-1) 16%, transparent);
+  border-color: transparent;
+}
+.mini-page:not(.mini-list) .ui-btn-text:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-1) 10%, transparent);
+}
+/* 세그먼트: 글래스 알약 판 안의 알약들. 고른 칸만 떠 있는 바탕(드럼 세팅 프리셋 칩 줄과 같은 규칙) */
+.mini-page .ui-seg {
+  height: 46px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface-float);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.mini-page .ui-seg-item {
+  padding: 0 16px;
+  border-radius: 999px;
+  color: var(--text-2);
+  font-weight: 500;
+}
+.mini-page .ui-seg-item.selected {
+  background: color-mix(in srgb, var(--text-1) 15%, transparent);
+  color: var(--text-1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.mini-page .ui-seg-item:focus-visible {
+  outline-color: var(--mini-accent);
+}
+
+/* ---- 반응형: 본문이 좁아지면 쌓는다(태블릿 ≤1024) ---- */
+@media (max-width: 1024px) {
+  /* 큰 카드: 오른쪽 칸이 아래로 내려간다 */
+  .mini-hero {
+    flex-direction: column;
+  }
+  /* 세로로 쌓으면 두 칸은 내용 높이만큼 차지한다(가로 배치의 flex: 1 1 0이 남으면 높이가 0에서 시작해 겹친다) */
+  .mini-hero-main,
+  .mini-hero-side {
+    flex: none;
+  }
+  .mini-hero-main {
+    min-height: 0;
+  }
+  .mini-intro-hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .mini-intro-art {
+    display: none;
+  }
+  .mini-intro-body {
+    padding-top: var(--space-m);
+  }
+  .mini-result-hero {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-l);
+  }
+  .mini-score {
+    align-items: flex-start;
+    text-align: left;
+  }
+  .mini-cells {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    gap: var(--space-m);
+    padding: var(--space-m) 0;
+  }
+  .mini-cell {
+    padding: 0 var(--space-l);
+  }
+  .mini-cell + .mini-cell {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding-top: var(--space-m);
+  }
+}
+@media (max-width: 560px) {
+  /* 위 줄에 조작이 여럿인 게임은 이름 아래로 줄을 바꾼다 */
+  .mini-stage-top {
+    flex-wrap: wrap;
+  }
+  /* 큰 카드의 큰 그림은 폭이 모자라 숨긴다. 이름·꼬리표·색으로 게임을 알아본다 */
+  .mini-hero-art {
+    display: none;
+  }
+  .mini-hero-main {
+    padding: var(--space-m) var(--space-s) var(--space-s) var(--space-m);
+  }
+  .mini-hero-side {
+    padding: var(--space-m);
+  }
+  .mini-chart-panel {
+    padding: var(--space-m);
+  }
+}
+
+/* ---- 그림 ----
+ * 색은 문맥별 변수로 받는다(설계 MODE-006-minigame-list-ui D13). 변수를 주지 않은 자리(시작 전 안내)는 기본값으로 전과 같이 보인다.
+ * --mini-art-base 옅은 바탕 도형 · --mini-art-mid 중간 · --mini-art-strong 또렷한 도형 · --mini-art-hot 강조
+ */
+.mini-art {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  height: auto;
+}
+.mini-art-bar {
+  fill: var(--mini-art-base, var(--text-3));
+}
+.mini-art-bar.is-hot {
+  fill: var(--mini-art-hot, var(--brand));
+}
+/* 시작 전 안내의 큰 그림: 막대가 왼쪽부터 차례로 나타난다(--i는 막대 순번). 투명도만 바꾼다 */
+.mini-intro-art .mini-art-bar {
+  animation: motion-fade-in var(--motion-fade) var(--ease-out) both;
+  animation-delay: calc(120ms + var(--i, 0) * 30ms);
+}
+/* 「강약중강약」: 큰 원(강)·작은 원(약)·중간 원(중) */
+.mini-art-dot.is-strong {
+  fill: var(--mini-art-strong, var(--text-1));
+}
+.mini-art-dot.is-weak {
+  fill: var(--mini-art-base, var(--text-3));
+}
+.mini-art-dot.is-mid {
+  fill: var(--mini-art-mid, var(--text-2));
+}
+/* 「악보 보고 빨리 치기」: 오선과 파란 음표 */
+.mini-art-staff {
+  stroke: var(--mini-art-base, var(--text-3));
+  stroke-width: 2;
+}
+.mini-art-note {
+  fill: var(--mini-art-hot, var(--brand));
+}
+.mini-art-stem {
+  stroke: var(--mini-art-hot, var(--brand));
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+/* 「인간 메트로놈」: 켜진 박(채운 점)과 꺼진 박(빈 고리) */
+.mini-art-beat.is-on {
+  fill: var(--mini-art-strong, var(--text-1));
+}
+.mini-art-beat.is-off {
+  fill: none;
+  stroke: var(--mini-art-base, var(--text-3));
+  stroke-width: 3;
+}
+/* 「정적 뒤 한 방」: 노래 막대 · 정적(점선) · 한 방 */
+.mini-art-song {
+  fill: var(--mini-art-base, var(--text-3));
+}
+.mini-art-rest {
+  stroke: var(--mini-art-base, var(--text-3));
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 2 12;
+}
+.mini-art-shot {
+  fill: var(--mini-art-hot, var(--brand));
+}
+/* 「어디까지 올라가는 거예요?」: 점점 커지는 원 넷, 가장 큰 원만 강조 */
+.mini-art-step {
+  fill: var(--mini-art-base, var(--text-3));
+}
+.mini-art-step.is-top {
+  fill: var(--mini-art-hot, var(--brand));
+}

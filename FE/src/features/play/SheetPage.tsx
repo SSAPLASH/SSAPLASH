@@ -21,7 +21,7 @@ import { kitSoundStage, type PlayStageName } from '@/features/play/components/st
 import { LazyChartAutoplayRunner } from '@/features/play/components/diag/lazyChartAutoplay';
 import { PlayHud } from '@/features/play/components/stage/PlayHud';
 import { AudioWaitNotice } from '@/features/play/components/stage/AudioWaitNotice';
-import { Countdown } from '@/features/play/components/stage/Countdown';
+import { Countdown } from '@/components/ui/feedback/Countdown';
 import { useAudioClockGate } from '@/features/play/components/stage/useAudioClockGate';
 import { countdownValue } from '@/domain/time/leadIn';
 import { resolveSubdivision, type SubdivisionPref } from '@/domain/time/metronome';
@@ -71,7 +71,7 @@ import { disarm, finishSong, setLocked } from '@/runtime/recordingStore';
 import { diagSessionEnd, diagSessionPhase, diagSessionStart, reportHit } from '@/engine/diagReport';
 import { kickOffsetOrStick } from '@/domain/kit/calibration/timingCalibration';
 import { diagSessionOpts } from './diagSessionOpts';
-import { useTimingCalGate } from './useTimingCalGate';
+import { useTimingCalGate } from '@/features/play/useTimingCalGate';
 import { PlayClock } from './sessionClock';
 import { metronome } from '@/engine/Metronome';
 import { inputManager } from '@/runtime/sources';
