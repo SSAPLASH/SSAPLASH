@@ -14,6 +14,13 @@ const routeImports = {
   sheet: () => import('@/features/play/SheetPage').then((m) => ({ default: m.SheetPage })),
   /** 입문 코스 알아보기 레슨(Jira 331) */
   lessonRead: () => import('@/features/lesson/LessonReadPage').then((m) => ({ default: m.LessonReadPage })),
+  /** 미니게임 목록과 게임 화면(MODE-006). 게임마다 화면을 하나씩 더한다 */
+  miniList: () => import('@/features/mini/MiniListPage').then((m) => ({ default: m.MiniListPage })),
+  miniSpeed: () => import('@/features/mini/SpeedGamePage').then((m) => ({ default: m.SpeedGamePage })),
+  miniDynamics: () => import('@/features/mini/DynamicsGamePage').then((m) => ({ default: m.DynamicsGamePage })),
+  miniSight: () => import('@/features/mini/SightGamePage').then((m) => ({ default: m.SightGamePage })),
+  miniTempo: () => import('@/features/mini/TempoGamePage').then((m) => ({ default: m.TempoGamePage })),
+  miniCrescendo: () => import('@/features/mini/CrescendoGamePage').then((m) => ({ default: m.CrescendoGamePage })),
   studio: () => import('@/features/studio/StudioPage').then((m) => ({ default: m.StudioPage })),
   settings: () => import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
   history: () => import('@/features/history/HistoryPage').then((m) => ({ default: m.HistoryPage })),

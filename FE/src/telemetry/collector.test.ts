@@ -127,6 +127,15 @@ describe('TelemetryCollector 세션 UUID', () => {
 });
 
 describe('TelemetryCollector resolved ↔ judged 짝', () => {
+  it('덮어쓴 타격(padOverridden)은 큐에 넣지 않는다(MODE-006)', () => {
+    const { c, pushed, diag } = setup();
+    c.start();
+    diag({ type: 'resolved', hit: hit(1, { padOverridden: true, source: 'ble', firmwarePad: 'SMALL_TOM' }) });
+    diag({ type: 'resolved', hit: hit(2) });
+    vi.advanceTimersByTime(JUDGE_WAIT_MS);
+    expect(pushed).toHaveLength(1);
+  });
+
   it('judged가 오면 judgement·deltaMs를 채워 바로 큐에 넣는다', () => {
     const { c, pushed, diag } = setup();
     c.start();

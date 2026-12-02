@@ -16,6 +16,16 @@ const STICKS: readonly StickId[] = [0, 1];
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
+/**
+ * 전 방향 패드 표(MODE-006 미니게임 「아무 데나 치기」). 서로 반대 방향인 패드 두 개라 어느 쪽을 쳐도 가까운 쪽이 90° 안에 있다.
+ * 스틱은 패드를 판정한 타격에만 진동하므로, 드럼 세팅을 안 한 스틱도 이 표를 받으면 칠 때마다 진동한다.
+ * 표에는 같은 패드를 두 번 넣을 수 없어 둘째는 스네어가 아닌 스틱 패드다. 어느 패드로 판정되든 FE가 스네어로 덮어쓴다
+ */
+export const ANY_DIRECTION_TABLE: readonly PadTableEntry[] = [
+  { pad: 'SNARE', elevationDeg: 0, azimuthDeg: 0, radiusDeg: 100 },
+  { pad: 'SMALL_TOM', elevationDeg: 0, azimuthDeg: 180, radiusDeg: 100 },
+];
+
 interface HandState {
   /** 마지막으로 보낸 표의 해시. 같은 표는 다시 보내지 않는다 */
   lastHash: string | null;
@@ -110,20 +120,25 @@ class PadTableSync {
    * force면 같은 표여도 보낸다.
    */
   push(profile: CalibrationProfile, opts: { stickId: StickId; force?: boolean }): void {
-    const src = this.usable();
-    if (!src) return;
     const entries: PadTableEntry[] = [];
     for (const pad of STICK_PADS) {
       const a = profile.anchors[pad];
       if (a) entries.push({ pad, elevationDeg: a.pitch, azimuthDeg: a.yaw, radiusDeg: a.radius });
     }
+    this.pushEntries(entries, opts);
+  }
+
+  /** 항목 목록을 그대로 한 손에 보낸다. 같은 표 생략·확인 창·상태 보고는 push와 같다. 빈 목록이면 지우기 전용 패킷이 나간다 */
+  pushEntries(entries: readonly PadTableEntry[], opts: { stickId: StickId; force?: boolean }): void {
+    const src = this.usable();
+    if (!src) return;
     const hash = JSON.stringify(entries.map((e) => [e.pad, round2(e.elevationDeg), round2(e.azimuthDeg), round2(e.radiusDeg)]));
     const i = opts.stickId;
     const h = this.hands[i];
     if (!opts.force && h.lastHash === hash) return;
     h.lastHash = hash;
     // ROUTE로 감싸면 2바이트가 늘어 20바이트 상한이라 패킷당 2개로 보낸다
-    for (const bytes of encodeSetPadTable(entries, true, 2)) src.sendCommand!(bytes, i);
+    for (const bytes of encodeSetPadTable([...entries], true, 2)) src.sendCommand!(bytes, i);
     this.openWindow(i);
     this.report(i, { sent: entries.length, acked: null, at: performance.now(), target: i });
   }

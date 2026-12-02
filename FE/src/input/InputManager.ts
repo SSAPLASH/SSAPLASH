@@ -42,6 +42,15 @@ export type ResetPoseListener = (source: 'fe' | 'button', stickId: StickId | nul
 /** FE가 RESET_POSE를 보낸 뒤 이 시간(ms) 안에 온 PARAM_ACK 0x22는 FE 요청의 응답으로 본다 */
 const RESET_ACK_WINDOW_MS = 1000;
 
+/**
+ * 덮어쓰기 중 센서의 같은 손에서 직전에 받은 타격 뒤 이 시간(ms) 안에 온 타격은 패드를 비운다.
+ * 세게 친 뒤 튀어 오르며 생기는 약한 타격을 거른다. 한 손으로 이 간격은 칠 수 없다. 값은 실제 스틱으로 조정한다(가정)
+ */
+export const BOUNCE_IGNORE_MS = 60;
+
+/** 덮어쓰지 않는 패드: 발로 치는 패드는 키보드 키로 들어와도 그대로 둔다 */
+const FOOT_PADS: ReadonlySet<PadId> = new Set<PadId>(['KICK', 'HIHAT_PEDAL']);
+
 /** 손별 판정 프로필. 인덱스 = StickId */
 export type HandProfiles = [CalibrationProfile | null, CalibrationProfile | null];
 
@@ -76,6 +85,10 @@ export class InputManager {
   /** 리듬 게임이 "지금 칠 법한 패드"를 알려주면 판정을 그 후보로 제한한다 */
   private candidateProvider: ((tHit: number) => PadId[] | undefined) | null = null;
   readonly lastPose: Record<StickId, Pose> = { 0: { pitch: 0, yaw: 0 }, 1: { pitch: 0, yaw: 0 } };
+  /** 손 타격을 이 패드로 덮어쓴다(미니게임 「아무 데나 치기」). null이면 꺼짐 */
+  private padOverride: PadId | null = null;
+  /** 덮어쓰기 중 손별로 마지막에 받은 센서 타격 시각(tHit). 튐 타격을 가리는 기준 */
+  private lastOverrideHitAt: [number | null, number | null] = [null, null];
 
   constructor() {
     // 스틱 USER 버튼 보정(0x22)은 패킷 탭에서 잡는다. FE가 보낸 RESET_POSE의 응답(창 안)은 알리지 않는다
@@ -126,6 +139,16 @@ export class InputManager {
 
   setCandidateProvider(fn: ((tHit: number) => PadId[] | undefined) | null): void {
     this.candidateProvider = fn;
+  }
+
+  /**
+   * 손 타격의 패드를 판정과 무관하게 이 패드로 덮어쓴다. null이면 끈다.
+   * 페달 타격과 원래 패드가 킥·하이햇 페달인 타격은 덮어쓰지 않는다. 덮어쓴 타격에는 padOverridden이 붙는다
+   */
+  setPadOverride(pad: PadId | null): void {
+    if (pad === this.padOverride) return;
+    this.padOverride = pad;
+    this.lastOverrideHitAt = [null, null];
   }
 
   /**
@@ -300,11 +323,25 @@ export class InputManager {
     // 오프셋을 모르면(동기화 전·모의 소스) tSensorMs도 채우지 않는다. 텔레메트리 전용이라 판정에는 쓰지 않는다
     const isSensor = isSensorSource(source);
     const clockOffsetMs = isSensor ? (this.sources.get(source)?.clockOffsetOf?.(stickId) ?? null) : null;
+    // 덮어쓰기: 원래 판정(m)은 firmwarePad·judgedBy에만 남기고 패드를 바꾼다. 튐 타격은 패드를 비워 소리·게임이 모두 무시하게 한다
+    const override = this.padOverride !== null && !(m.pad !== null && FOOT_PADS.has(m.pad)) ? this.padOverride : null;
+    let pad = m.pad;
+    let overridden = false;
+    if (override !== null) {
+      const last = this.lastOverrideHitAt[stickId];
+      if (isSensor && last !== null && Math.abs(tHit - last) < BOUNCE_IGNORE_MS) {
+        pad = null;
+      } else {
+        pad = override;
+        overridden = true;
+        if (isSensor) this.lastOverrideHitAt[stickId] = tHit;
+      }
+    }
     const hit: ResolvedHit = {
       id: ++this.seq,
       stickId,
-      pad: m.pad,
-      ...(m.pad === 'HIHAT' ? { hihatClosed: this.pedalOwners[2] ? this.pedalTimeline.stateAt(e.timestamp) : null } : {}),
+      pad,
+      ...(pad === 'HIHAT' ? { hihatClosed: this.pedalOwners[2] ? this.pedalTimeline.stateAt(e.timestamp) : null } : {}),
       // 스틱 velocity는 펌웨어 곡선 결과라 그대로 쓴다(이중 적용 금지). 없으면 가속도 곡선
       velocity:
         e.velocity !== undefined
@@ -322,8 +359,8 @@ export class InputManager {
       tSensorMs: clockOffsetMs === null ? undefined : e.timestamp - clockOffsetMs,
       clockOffsetMs: isSensor ? clockOffsetMs : undefined,
       judgedBy: m.judgedBy,
-      distanceDeg: m.distanceDeg,
-      inside: m.inside,
+      ...(override !== null ? {} : { distanceDeg: m.distanceDeg, inside: m.inside }),
+      ...(overridden ? { padOverridden: true as const } : {}),
     };
     if (m.distanceDeg !== undefined) this.lastPose[stickId] = pose;
     for (const l of this.hitListeners) l(hit);
