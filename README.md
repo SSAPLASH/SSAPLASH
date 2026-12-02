@@ -34,7 +34,7 @@ AI가 만든 **채보**를 따라 연주하며 **코칭**으로 실력을 쌓는
 
 <br/>
 
-<img src="./Docs/images/landing.png" alt="SSAPLASH 랜딩 화면" width="100%">
+<img src="./Docs/images/landing.gif" alt="SSAPLASH 랜딩 화면을 위에서 아래로 스크롤하는 모습" width="100%">
 
 </div>
 
@@ -156,41 +156,7 @@ AI가 만든 **채보**를 따라 연주하며 **코칭**으로 실력을 쌓는
 
 ## 🏗 시스템 아키텍처
 
-```mermaid
-flowchart LR
-    subgraph DEV["🥢 입력 장치"]
-        ST["센서 스틱 x2<br/>Feather nRF52840 Sense · IMU"]
-        PD["하이햇 · 킥 페달"]
-        DG["USB 동글<br/>XIAO nRF52840"]
-    end
-
-    subgraph CLIENT["💻 브라우저"]
-        FE["React 클라이언트<br/>소리 재생 · 채보 판정 · 실시간 코칭"]
-    end
-
-    subgraph SERVER["☁️ EC2 · Docker Compose"]
-        NG["Nginx<br/>유일한 외부 입구"]
-        WEB["web<br/>FE 정적 파일"]
-        API["api<br/>Spring Boot"]
-        AI["ai-api<br/>FastAPI · 약점 구간 분석"]
-        PG[("PostgreSQL<br/>+ TimescaleDB")]
-        RD[("Redis")]
-        S3[("SeaweedFS<br/>S3 호환 스토리지")]
-    end
-
-    subgraph GPU["🧠 GPU 서버"]
-        WK["채보 워커<br/>음원 분리 · 드럼 채보"]
-    end
-
-    ST -- "BLE (Web Bluetooth)" --> FE
-    ST & PD --> DG -- "Web Serial" --> FE
-    FE --> NG
-    NG --> WEB
-    NG --> API
-    API --> PG & RD & S3
-    API --> AI
-    WK -- "작업 받기 · 결과 올리기" --> NG
-```
+<img src="./Docs/images/architecture.png" alt="시스템 아키텍처: 스틱 센서(IMU · MCU · BLE · 진동)가 브라우저(React · ONNX · Web Audio)와 블루투스로 연결되고, 브라우저는 EC2 Docker Compose의 Nginx를 거쳐 Spring Boot · FastAPI · PostgreSQL · Redis · SeaweedFS · MLflow · 워커와 통신한다. GPU 서버, LLM, CI/CD(GitLab · Docker), 모니터링(Prometheus · Grafana)이 함께 있다" width="100%">
 
 ### 데이터 흐름 한눈에
 
