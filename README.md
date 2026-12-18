@@ -233,7 +233,7 @@ VITE_SONGS_SOURCE=builtin
 | 🧠 AI & Data | [AI/README.md](./AI/README.md) |
 | ☕ Backend | [BE/README.md](./BE/README.md) |
 | 🥢 Embedded | [EMB/README.md](./EMB/README.md) · [스틱 펌웨어](./EMB/stick_fw_nrf52/README.md) |
-| ⚛️ Frontend | [FE/README.md](./FE/README.md) |
+| ⚛️ Frontend | [FE/README.md](./FE/README.md) · [개발 레퍼런스](./FE/DEVELOPMENT.md) |
 | 🐳 Infra | [Infra/README.md](./Infra/README.md) · [포팅 매뉴얼](./Infra/PORTING.md) · [인프라 구성도](./Infra/architecture.svg) |
 | 📦 제출 | [빌드 · 배포 매뉴얼](./exec/1-빌드-배포-매뉴얼.md) · [외부 서비스](./exec/2-외부-서비스.md) · [DB 덤프](./exec/3-DB-덤프.md) · [시연 시나리오](./exec/4-시연-시나리오.md) |
 
