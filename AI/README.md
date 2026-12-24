@@ -162,7 +162,7 @@ PyAV 라이선스: PyAV는 BSD-3이고, 휠에 든 FFmpeg는 LGPL 3 이상으로
 | 파일 | 내용 |
 | --- | --- |
 | `drums.flac` | 드럼 트랙. 16비트 44.1kHz 스테레오 |
-| `accompaniment.flac` | 반주. 원곡 − 드럼 트랙에 리미터 |
+| `accompaniment.flac` 또는 `accompaniment.ogg` | 반주. 원곡 − 드럼 트랙에 리미터. `output.accompaniment_format`이 `opus`면 48kHz Ogg Opus |
 | `separation.json` | 결과 메타. 길이 ms, 샘플레이트, 두 파일 경로, 모델 이름·버전, 올리기·분리 시간 ms, 최대 GPU 메모리·RAM MB, `audio_time_origin`, `drums_gain_db`(드럼 트랙 전체를 낮춘 양 dB, 안 낮췄으면 0), `accompaniment_limit_db`(리미터가 반주를 가장 많이 낮춘 양 dB, 안 낮췄으면 0) |
 
 설정은 `configs/chart/separation.yaml`에 있고 상대 경로는 `AI/` 기준이다.
@@ -172,7 +172,9 @@ PyAV 라이선스: PyAV는 BSD-3이고, 휠에 든 FFmpeg는 LGPL 3 이상으로
 | `model_config` | `configs/bench/models/msst/bs_roformer_sw.yaml` | 분리 모델 yaml. 벤치마크 yaml을 그대로 가리키므로 대안 모델로 바꾸려면 경로만 바꾼다 |
 | `device` | `cuda` | 없으면 `cpu`로 내려간다 |
 | `output.format` | `flac` | `flac` 16비트 또는 `wav` PCM_16 |
-| `output.sample_rate` | 44100 | 출력 샘플레이트 |
+| `output.accompaniment_format` | `flac` | 반주 형식. `flac`·`wav`·`opus`. 비우면 `output.format`을 따른다. 드럼 트랙은 채보 입력이라 손실 형식을 쓰지 않는다 |
+| `output.accompaniment_bitrate_kbps` | 160 | `opus`일 때 스테레오 합계 비트레이트. 64~320 |
+| `output.sample_rate` | 44100 | 출력 샘플레이트. Opus 반주는 항상 48000 |
 | `max_duration_sec` | 600 | 이보다 긴 입력은 입력 오류 |
 
 | 환경 변수 | 뜻 |
