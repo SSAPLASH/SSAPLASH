@@ -57,6 +57,18 @@ describe('Accompaniment setRate', () => {
   });
 });
 
+describe('Accompaniment load 진행', () => {
+  it('받는 동안 download, 디코드 직전에 decode를 알린다', async () => {
+    const { acc } = setup();
+    vi.stubGlobal('fetch', async () => new Response(new Uint8Array(8), { headers: { 'content-length': '8' } }));
+    const seen: unknown[] = [];
+    await acc.load('https://x/a.mp3', { onProgress: (p) => seen.push(p) });
+    expect(seen).toEqual([{ phase: 'download', loaded: 8, total: 8 }, { phase: 'decode' }]);
+    expect(acc.state).toBe('ready');
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('Accompaniment audioPositionAt', () => {
   /** 오디오 시계가 performance.now보다 factor배 빠르게 흐르는 엔진(getOutputTimestamp를 매번 다시 읽는 변환과 같은 모양) */
   function drifting(factor: number) {
