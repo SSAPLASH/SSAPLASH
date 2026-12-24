@@ -171,7 +171,7 @@ function SheetPageBody() {
   const accAvailableUrl = paramLoaded ? (ACCOMPANIMENT_OVERRIDE ?? paramLoaded.assets?.accompanimentUrl ?? null) : null;
   const accUrl = accEnabled ? accAvailableUrl : null;
   // 반주는 시작 전에 디코드해 둔다
-  const { ready: accReady, error: accError } = useAccompanimentLoad(acc, paramLoaded, accUrl);
+  const { ready: accReady, error: accError, progress: accProgress } = useAccompanimentLoad(acc, paramLoaded, accUrl);
   const sourceChart: Chart | null = paramLoaded && accReady ? paramLoaded.chart : null;
   // 연습 속도(설계 MODE-003-practice-speed): 반주가 울리지 않을 때만 쓴다. 고른 값은 채보별로 기억하고(저장하지 않는다) 다른 채보에서는 100 %다.
   // 배율이 1이 아니면 채보를 늘려서 세션을 만든다 — 엔진·곡 시계·악보·메트로놈은 늘린 채보를 그대로 본다
@@ -917,6 +917,7 @@ function SheetPageBody() {
           goodMsNote={widened ? windows.goodMs : null}
           realign={realign.info}
           loading={loadError === null && stage !== 'ready'}
+          progress={accProgress}
           error={loadError}
           notices={[...(chart?.variableTempo ? ['변박 곡은 현재 지원하지 않습니다(고정 템포로 표시)'] : []), ...(clockSkew ? [clockSkewText(clockSkew)] : [])]}
           options={

@@ -154,7 +154,7 @@ function PlayPageBody() {
   // 반주 URL: 개발 override > 자산. 없으면 반주 없이 클릭만. 게임은 반주를 끄는 옵션이 없어 있으면 항상 불러온다
   const accUrl = paramLoaded ? (ACCOMPANIMENT_OVERRIDE ?? paramLoaded.assets?.accompanimentUrl ?? null) : null;
   // 반주는 시작 전에 디코드해 둔다
-  const { ready: accReady, error: accError } = useAccompanimentLoad(acc, paramLoaded, accUrl);
+  const { ready: accReady, error: accError, progress: accProgress } = useAccompanimentLoad(acc, paramLoaded, accUrl);
   const readyChart: Chart | null = paramLoaded && accReady ? paramLoaded.chart : null;
 
   // 판정 폭: 쉬운 채보·입문 코스 연주 레슨이면 GOOD을 넓힌다(PLAY-004 3-5). 세션·타이밍 막대·진단 줄·플레이 로그가 이 값 하나를 쓴다
@@ -774,6 +774,7 @@ function PlayPageBody() {
             <SongPicker
               mode="play"
               starting={startTarget !== null}
+              progress={accProgress}
               onStart={(song, chartId) => {
                 // 클릭 안에서 오디오 잠금을 미리 풀어 둔다(자동 시작은 클릭 뒤 비동기로 일어난다)
                 void unlockAudio();
@@ -803,6 +804,7 @@ function PlayPageBody() {
           realign={realign.info}
           notices={clockSkew ? [clockSkewText(clockSkew)] : []}
           loading={loadError === null && stage !== 'ready'}
+          progress={accProgress}
           error={loadError}
           onStart={() => void startPlay()}
           onSetup={() =>

@@ -1,7 +1,7 @@
 // 고른 채보의 반주를 불러오는 훅. 리듬 게임·악보 연습이 같이 쓴다.
 // 채보(LoadedChart)나 URL이 바뀌면 이전 로드는 취소하고, 지금 채보의 결과만 인정한다.
 import { useEffect, useState } from 'react';
-import type { Accompaniment } from '@/audio/Accompaniment';
+import type { Accompaniment, LoadProgress } from '@/audio/Accompaniment';
 import type { LoadedChart } from '@/store/songStore';
 
 /** 반주 디코드 결과. loaded가 현재 URL 파라미터의 결과와 같을 때만 유효하다 */
@@ -15,10 +15,13 @@ export interface AccompanimentLoad {
   /** 시작해도 되는가: 반주가 없거나(url null) 디코드까지 끝났다 */
   ready: boolean;
   error: string | null;
+  /** 받거나 푸는 중이면 그 진행. 아직 시작 전이거나 끝났으면 null */
+  progress: LoadProgress | null;
 }
 
 export function useAccompanimentLoad(acc: Accompaniment, loaded: LoadedChart | null, url: string | null): AccompanimentLoad {
   const [result, setResult] = useState<AccResult | null>(null);
+  const [progress, setProgress] = useState<{ loaded: LoadedChart; value: LoadProgress } | null>(null);
 
   useEffect(() => {
     if (!loaded) return;
@@ -27,7 +30,10 @@ export function useAccompanimentLoad(acc: Accompaniment, loaded: LoadedChart | n
       return;
     }
     const ctrl = new AbortController();
-    acc.load(url, ctrl.signal).then(
+    const onProgress = (value: LoadProgress) => {
+      if (!ctrl.signal.aborted) setProgress({ loaded, value });
+    };
+    acc.load(url, { signal: ctrl.signal, onProgress }).then(
       () => {
         if (!ctrl.signal.aborted) setResult({ loaded, ok: true });
       },
@@ -43,5 +49,6 @@ export function useAccompanimentLoad(acc: Accompaniment, loaded: LoadedChart | n
   return {
     ready: url === null || current?.ok === true,
     error: url !== null && current && !current.ok ? (current.error ?? '반주를 불러오지 못했습니다.') : null,
+    progress: url !== null && !current && progress?.loaded === loaded ? progress.value : null,
   };
 }

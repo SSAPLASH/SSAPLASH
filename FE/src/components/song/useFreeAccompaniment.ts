@@ -18,7 +18,7 @@ import { SONGS_SOURCE } from '@/store/songStore';
 export interface AccompanimentPlayerPort {
   readonly state: 'idle' | 'loading' | 'ready' | 'playing' | 'paused' | 'error';
   readonly durationMs: number;
-  load(url: string, signal?: AbortSignal): Promise<void>;
+  load(url: string, opts?: { signal?: AbortSignal }): Promise<void>;
   start(atPerfMs: number, fromMs?: number): void;
   pause(): number;
   stop(): void;
@@ -147,7 +147,7 @@ export function useFreeAccompaniment(deps: FreeAccompanimentDeps = {}): UseFreeA
           }
           await (depsRef.current.unlock ?? unlockAudio)();
           if (stale()) return;
-          await player.load(res.url, ctl.signal);
+          await player.load(res.url, { signal: ctl.signal });
           if (stale()) return;
           // 불러오는 사이 화면이 숨겨졌으면 시작하지 않고 처음 위치에서 일시정지로 둔다(D9)
           if (typeof document === 'undefined' || document.visibilityState !== 'hidden') player.start(now() + START_LEAD_MS, 0);
