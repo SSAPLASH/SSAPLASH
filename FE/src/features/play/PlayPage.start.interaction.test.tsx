@@ -16,7 +16,7 @@ import { loadPlayLogs } from '@/engine/playLog';
 import { BUILTIN_CHARTS } from '@/domain/song/chart';
 import type { UserMe } from '@/domain/account/auth';
 import type { SongDetail } from '@/domain/song/songCatalog';
-import { Accompaniment } from '@/audio/Accompaniment';
+import { Accompaniment, type LoadProgress } from '@/audio/Accompaniment';
 import { PlayPage } from './PlayPage';
 
 // PlayClock 생성 인자를 잡는다(clickOn 확인용)
@@ -147,7 +147,7 @@ describe('PlayPage 시작 흐름', () => {
     expect(where()).toBe('/play?song=1&chart=11');
     expect(loadChart).toHaveBeenCalledWith({ songId: 1, chartId: 11 }, expect.any(AbortSignal));
     // 반주는 반주 설정과 상관없이 불러온다
-    expect(accLoad()).toHaveBeenCalledWith('https://x/acc.mp3', expect.any(AbortSignal));
+    expect(accLoad()).toHaveBeenCalledWith('https://x/acc.mp3', expect.objectContaining({ signal: expect.any(AbortSignal) }));
     // 연주 중 Esc는 일시정지
     fireEvent.keyDown(window, { code: 'Escape' });
     await screen.findByRole('dialog', { name: '일시정지' });
@@ -195,6 +195,24 @@ describe('PlayPage 시작 흐름', () => {
     expect((card.querySelector('.play-sd-play') as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole('dialog')).toBeNull();
     await act(async () => release());
+    await waitFor(() => expect(playing()).toBe(true));
+  });
+
+  it('반주를 받는 동안 카드에 받은 비율이, 푸는 동안 「준비 중」이 보이고 끝나면 시작한다', async () => {
+    let done!: () => void;
+    accLoad().mockImplementation(() => new Promise<void>((r) => (done = r)));
+    show();
+    await clickCardPlay();
+    await waitFor(() => expect(accLoad()).toHaveBeenCalled());
+    const report = accLoad().mock.calls[0][1].onProgress as (p: LoadProgress) => void;
+    const button = () => document.querySelector('.play-sd-play') as HTMLButtonElement;
+    act(() => report({ phase: 'download', loaded: 45, total: 100 }));
+    expect(button().querySelector('.play-loading-text')?.textContent).toBe('반주 45%');
+    expect(button().disabled).toBe(true);
+    act(() => report({ phase: 'decode' }));
+    expect(button().querySelector('.play-loading-text')?.textContent).toBe('준비 중');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () => done());
     await waitFor(() => expect(playing()).toBe(true));
   });
 

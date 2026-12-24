@@ -2,8 +2,18 @@
 // 패드·클릭과 같은 AudioContext 시계를 쓰므로 performance.now 시각으로 시작·재개를 예약할 수 있다.
 import { playbackPosition, zeroPerfMs } from '@/domain/time/accompanimentClock';
 import type { AudioEngine } from './AudioEngine';
+import { downloadBytes } from './downloadBytes';
 
 export type AccompanimentState = 'idle' | 'loading' | 'ready' | 'playing' | 'paused' | 'error';
+
+/** 불러오기 진행. download의 total은 크기를 모르면 null */
+export type LoadProgress = { phase: 'download'; loaded: number; total: number | null } | { phase: 'decode' };
+
+export interface LoadOptions {
+  signal?: AbortSignal;
+  /** 받는 동안 1%마다, 디코드를 시작할 때 한 번 */
+  onProgress?: (p: LoadProgress) => void;
+}
 
 export class Accompaniment {
   private engine: AudioEngine;
@@ -40,7 +50,7 @@ export class Accompaniment {
   }
 
   /** 서명 URL을 받아 디코드한다. 같은 URL이 이미 디코드돼 있으면 생략한다. 실패하면 state 'error'와 함께 Error를 던진다 */
-  async load(url: string, signal?: AbortSignal): Promise<void> {
+  async load(url: string, { signal, onProgress }: LoadOptions = {}): Promise<void> {
     if (this.buffer && this.loadedUrl === url) {
       if (this._state === 'idle' || this._state === 'error') this._state = 'ready';
       return;
@@ -48,9 +58,11 @@ export class Accompaniment {
     this.stop();
     this._state = 'loading';
     try {
-      const res = await fetch(url, { signal, credentials: 'omit' });
-      if (!res.ok) throw new Error(`반주 파일을 받지 못했습니다 (${res.status})`);
-      const data = await res.arrayBuffer();
+      const data = await downloadBytes(url, {
+        signal,
+        onProgress: (loaded, total) => onProgress?.({ phase: 'download', loaded, total }),
+      });
+      onProgress?.({ phase: 'decode' });
       const ctx = this.engine.context ?? (await this.engine.ensure());
       const buffer = await ctx.decodeAudioData(data);
       signal?.throwIfAborted();

@@ -5,6 +5,7 @@
 // 커버 오른쪽 위에 즐겨찾기 별(설계 MODE-001-MODE-003-song-favorite). 어떤 커버 그림 위에서도 보이게 둥근 반투명 바탕을 깐다. onToggleFavorite가 없으면 그리지 않는다.
 // props만 받는다 — 스토어 구독·채보 조회는 호출자(SongPicker)가 한다.
 import { useEffect, useRef } from 'react';
+import type { LoadProgress } from '@/audio/Accompaniment';
 import type { Difficulty } from '@/domain/song/chart';
 import type { RecommendCard } from '@/domain/song/recommendation';
 import { artistLabel, LEVEL_LABEL, SONG_LEVEL_LABEL, type SongSummary } from '@/domain/song/songCatalog';
@@ -14,6 +15,7 @@ import { PlayIcon } from '@/components/song/StudioIcons';
 import { Segmented } from '@/components/ui/form/Segmented';
 import { SongCover } from '@/components/song/SongCover';
 import { SongMeta } from '@/features/play/components/picker/SongMeta';
+import { LoadingLabel } from '@/features/play/components/start/LoadingLabel';
 import { FavoriteButton } from './FavoriteButton';
 import './song-detail.css';
 import { InlineError } from '@/components/ui/feedback/InlineError';
@@ -28,8 +30,10 @@ export interface QuickStartProps {
   bestKind?: 'accuracy' | 'score';
   /** 단계(채보) id → 값. accuracy는 0~1, score는 점수. 없으면 "—" */
   bestByChart: Record<number, number | undefined>;
-  /** 시작 대기 중이면 ▶ 플레이 자리에 스피너(비활성). 리듬 게임이 채보·반주를 읽는 동안 */
+  /** 시작 대기 중이면 ▶ 플레이 자리에 스피너 또는 진행률(비활성). 리듬 게임이 채보·반주를 읽는 동안 */
   starting?: boolean;
+  /** 시작 대기 중 반주를 받고 있으면 그 진행 */
+  progress?: LoadProgress | null;
   /** ▶ 플레이 */
   onStart: () => void;
   /** true면 ▶ 플레이를 누를 수 있게 된 뒤 그 버튼에 포커스를 한 번 주고, 카드 전체가 보이게 스크롤한다(다시 하기·추천으로 곡을 골라 둔 채 들어왔을 때) */
@@ -149,11 +153,11 @@ export function SongDetailPane({
         <Button
           ref={playRef}
           className="play-sd-play"
-          leadingIcon={<PlayIcon size={20} />}
+          leadingIcon={q.starting && q.progress ? undefined : <PlayIcon size={20} />}
           disabled={!canStart}
           onClick={q.onStart}
         >
-          {q.starting ? <span className="spinner" role="status" aria-label="불러오는 중" /> : '플레이'}
+          {q.starting ? <LoadingLabel progress={q.progress ?? null} /> : '플레이'}
         </Button>
       </div>
       {similar && <SimilarRow similar={similar} onPick={onSimilarPick} />}
