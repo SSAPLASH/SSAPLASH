@@ -1,6 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Accompaniment } from './Accompaniment';
+import { accompanimentCache } from './accompanimentCache';
 import type { AudioEngine } from './AudioEngine';
+
+beforeEach(() => accompanimentCache.clear());
 
 function setup() {
   const sources: { playbackRate: { value: number }; start: ReturnType<typeof vi.fn> }[] = [];
@@ -32,7 +35,7 @@ function setup() {
     'fetch',
     vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })),
   );
-  return { acc: new Accompaniment(engine), sources };
+  return { acc: new Accompaniment(engine), engine, sources };
 }
 
 describe('Accompaniment setRate', () => {
@@ -64,6 +67,65 @@ describe('Accompaniment load 진행', () => {
     const seen: unknown[] = [];
     await acc.load('https://x/a.mp3', { onProgress: (p) => seen.push(p) });
     expect(seen).toEqual([{ phase: 'download', loaded: 8, total: 8 }, { phase: 'decode' }]);
+    expect(acc.state).toBe('ready');
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('Accompaniment 받은 파일 재사용', () => {
+  /** 진짜 decodeAudioData처럼 넘겨받은 버퍼를 비운다(detach) */
+  function detaching() {
+    const s = setup();
+    const lengths: number[] = [];
+    const decode = vi.fn(async (d: ArrayBuffer) => {
+      lengths.push(d.byteLength);
+      structuredClone(d, { transfer: [d] });
+      return { duration: 60 };
+    });
+    (s.engine.context as unknown as { decodeAudioData: unknown }).decodeAudioData = decode;
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(new Uint8Array(8)));
+    vi.stubGlobal('fetch', fetchMock);
+    return { ...s, decode, lengths, fetchMock };
+  }
+
+  it('서명만 다른 같은 파일은 재생기를 새로 만들어도 한 번만 받고, 디코드 뒤에도 바이트가 온전하다', async () => {
+    const { engine, fetchMock, lengths } = detaching();
+    await new Accompaniment(engine).load('https://x/a.flac?X-Amz-Signature=1');
+    const onProgress = vi.fn();
+    await new Accompaniment(engine).load('https://x/a.flac?X-Amz-Signature=2', { onProgress });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(lengths).toEqual([8, 8]);
+    // 받지 않았으므로 디코드만 알린다
+    expect(onProgress.mock.calls).toEqual([[{ phase: 'decode' }]]);
+    vi.unstubAllGlobals();
+  });
+
+  it('같은 재생기에서 서명만 다르면 디코드도 다시 하지 않는다', async () => {
+    const { acc, decode } = detaching();
+    await acc.load('https://x/a.flac?s=1');
+    await acc.load('https://x/a.flac?s=2');
+    expect(decode).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
+  it('풀지 못한 파일은 남기지 않아 다시 시도하면 새로 받는다', async () => {
+    const { acc, decode, fetchMock } = detaching();
+    decode.mockRejectedValueOnce(new Error('깨진 파일'));
+    await expect(acc.load('https://x/a.flac')).rejects.toThrow('깨진 파일');
+    await acc.load('https://x/a.flac');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
+  });
+
+  it('다른 곡을 받다 취소하고 돌아오면 준비 상태가 유지된다(늦게 끝난 취소가 error로 바꾸지 않는다)', async () => {
+    const { acc, fetchMock } = detaching();
+    await acc.load('https://x/a.flac');
+    fetchMock.mockImplementationOnce((_u, init) => new Promise((_, rej) => init!.signal!.addEventListener('abort', () => rej(init!.signal!.reason))));
+    const ctrl = new AbortController();
+    const other = acc.load('https://x/b.flac', { signal: ctrl.signal }).catch(() => undefined);
+    ctrl.abort();
+    await acc.load('https://x/a.flac');
+    await other;
     expect(acc.state).toBe('ready');
     vi.unstubAllGlobals();
   });

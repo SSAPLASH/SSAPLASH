@@ -2,6 +2,7 @@
 // 패드·클릭과 같은 AudioContext 시계를 쓰므로 performance.now 시각으로 시작·재개를 예약할 수 있다.
 import { playbackPosition, zeroPerfMs } from '@/domain/time/accompanimentClock';
 import type { AudioEngine } from './AudioEngine';
+import { accompanimentCache, accompanimentKey } from './accompanimentCache';
 import { downloadBytes } from './downloadBytes';
 
 export type AccompanimentState = 'idle' | 'loading' | 'ready' | 'playing' | 'paused' | 'error';
@@ -18,7 +19,10 @@ export interface LoadOptions {
 export class Accompaniment {
   private engine: AudioEngine;
   private buffer: AudioBuffer | null = null;
-  private loadedUrl: string | null = null;
+  /** 디코드해 둔 파일의 키(서명 쿼리를 뺀 URL) */
+  private loadedKey: string | null = null;
+  /** 마지막 load의 번호. 그보다 앞선 load는 늦게 끝나도 상태·버퍼를 건드리지 않는다 */
+  private loadSeq = 0;
   private source: AudioBufferSourceNode | null = null;
   /** 소스가 실제로 울리기 시작하는 performance.now 시각(예약이 늦으면 늦춰진 값) */
   private startPerf = 0;
@@ -49,28 +53,39 @@ export class Accompaniment {
     return this.zeroPerf;
   }
 
-  /** 서명 URL을 받아 디코드한다. 같은 URL이 이미 디코드돼 있으면 생략한다. 실패하면 state 'error'와 함께 Error를 던진다 */
+  /** 서명 URL을 받아 디코드한다. 같은 파일이 이미 디코드돼 있으면 생략하고, 받아 둔 파일이면 디코드만 한다. 실패하면 state 'error'와 함께 Error를 던진다 */
   async load(url: string, { signal, onProgress }: LoadOptions = {}): Promise<void> {
-    if (this.buffer && this.loadedUrl === url) {
-      if (this._state === 'idle' || this._state === 'error') this._state = 'ready';
+    const seq = ++this.loadSeq;
+    const key = accompanimentKey(url);
+    if (this.buffer && this.loadedKey === key) {
+      if (this._state !== 'playing' && this._state !== 'paused') this._state = 'ready';
       return;
     }
     this.stop();
     this._state = 'loading';
     try {
-      const data = await downloadBytes(url, {
-        signal,
-        onProgress: (loaded, total) => onProgress?.({ phase: 'download', loaded, total }),
-      });
+      let data = accompanimentCache.get(url);
+      if (!data) {
+        data = await downloadBytes(url, {
+          signal,
+          onProgress: (loaded, total) => onProgress?.({ phase: 'download', loaded, total }),
+        });
+        accompanimentCache.set(url, data);
+      }
       onProgress?.({ phase: 'decode' });
       const ctx = this.engine.context ?? (await this.engine.ensure());
-      const buffer = await ctx.decodeAudioData(data);
+      // decodeAudioData가 넘긴 버퍼를 비우므로 사본을 준다. 못 푸는 파일은 다시 받게 지운다
+      const buffer = await ctx.decodeAudioData(data.slice(0)).catch((e: unknown) => {
+        accompanimentCache.delete(url);
+        throw e;
+      });
       signal?.throwIfAborted();
+      if (seq !== this.loadSeq) throw new DOMException('다른 반주로 바뀌었습니다.', 'AbortError');
       this.buffer = buffer;
-      this.loadedUrl = url;
+      this.loadedKey = key;
       this._state = 'ready';
     } catch (e) {
-      this._state = 'error';
+      if (seq === this.loadSeq) this._state = 'error';
       throw e instanceof Error ? e : new Error('반주를 불러오지 못했습니다.');
     }
   }
@@ -182,9 +197,10 @@ export class Accompaniment {
 
   /** 버퍼까지 버린다 */
   unload(): void {
+    this.loadSeq += 1;
     this.stop();
     this.buffer = null;
-    this.loadedUrl = null;
+    this.loadedKey = null;
     this.zeroPerf = null;
     this._state = 'idle';
   }
