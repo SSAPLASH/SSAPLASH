@@ -52,6 +52,7 @@ import { Chip } from '@/components/ui/layout/Chip';
 import { EmptyState } from '@/components/ui/feedback/EmptyState';
 import { Input } from '@/components/ui/form/Input';
 import { PageHeader } from '@/components/ui/layout/PageHeader';
+import type { LoadProgress } from '@/audio/Accompaniment';
 import { Segmented } from '@/components/ui/form/Segmented';
 import { Toast } from '@/components/ui/feedback/Toast';
 import { SongTable } from './SongTable';
@@ -65,8 +66,12 @@ interface Props {
   /** [플레이]·표 더블클릭·Enter. 고른 단계(채보)로 시작 확인 창을 연다 */
   onStart: (songId: number, chartId: number) => void;
   mode: 'play' | 'sheet';
-  /** 시작 대기 중(채보·반주를 읽는 동안): 카드의 ▶ 플레이가 스피너. 리듬 게임만 넘긴다 */
+  /** 시작 대기 중(채보·반주를 읽는 동안): 카드의 ▶ 플레이가 스피너 또는 진행률. 리듬 게임만 넘긴다 */
   starting?: boolean;
+  /** 시작 대기 중 반주를 받고 있으면 그 진행 */
+  progress?: LoadProgress | null;
+  /** 반주를 오래 받는 중이면 카드에 [반주 없이 시작]을 보인다 */
+  onSkipAccompaniment?: () => void;
 }
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -143,7 +148,7 @@ function emptyCopy(
 
 type DetailState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; detail: SongDetail };
 
-export function SongPicker({ onStart, mode, starting }: Props) {
+export function SongPicker({ onStart, mode, starting, progress, onSkipAccompaniment }: Props) {
   const source = useSongs((s) => s.source);
   const selectSong = useSongs((s) => s.selectSong);
   const presets = useSettings((s) => s.presets);
@@ -526,6 +531,8 @@ export function SongPicker({ onStart, mode, starting }: Props) {
                 bestKind: mode === 'play' ? 'score' : 'accuracy',
                 bestByChart,
                 starting,
+                progress,
+                onSkipAccompaniment,
                 onStart: () => selectedId !== null && start(selectedId),
                 // 리듬 게임은 주소로 골라 둔 곡이면 ▶ 플레이에 포커스를 준다. 악보 연습은 시작 확인 창이 포커스를 가져간다
                 focusStart: mode === 'play' && deepTarget !== undefined && selectedId === deepTarget.id,

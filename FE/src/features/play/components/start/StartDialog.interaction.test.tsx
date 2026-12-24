@@ -118,6 +118,12 @@ describe('StartDialog play', () => {
     expect(p.onStart).not.toHaveBeenCalled();
   });
 
+  it('반주를 받는 중이면 스피너 대신 받은 비율을 보인다', () => {
+    setup({ loading: true, progress: { phase: 'download', loaded: 3, total: 4 } });
+    expect(screen.getByRole('dialog').querySelector('.play-loading-text')?.textContent).toBe('반주 75%');
+    expect(screen.queryByLabelText('불러오는 중')).toBeNull();
+  });
+
   it('오류면 문구와 [다시 시도], Enter는 막는다', async () => {
     const onRetry = vi.fn();
     const p = setup({ error: '채보를 불러오지 못했어요', onRetry });

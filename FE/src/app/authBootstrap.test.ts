@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bindPlayLogOwner, bootstrapAuth } from './authBootstrap';
+import { bindAccompanimentCache, bindPlayLogOwner, bootstrapAuth } from './authBootstrap';
+import { accompanimentCache } from '@/audio/accompanimentCache';
 import { loadPlayLogs, savePlayLog, setPlayLogOwner } from '@/engine/playLog';
 import type { PlayLog } from '@/domain/play/playLog';
 import { resetAuthStoreForTest, useAuth } from '@/store/authStore';
@@ -30,6 +31,19 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+describe('bindAccompanimentCache', () => {
+  it('로그인이 풀리면 받아 둔 반주를 비우고, 그 전에는 둔다', () => {
+    const off = bindAccompanimentCache();
+    useAuth.setState({ status: 'authenticated', user: ME });
+    accompanimentCache.set('https://x/a.flac', new ArrayBuffer(4));
+    useAuth.setState({ user: { ...ME, nickname: '새 이름' } });
+    expect(accompanimentCache.get('https://x/a.flac')).not.toBeNull();
+    useAuth.getState().sessionLost();
+    expect(accompanimentCache.get('https://x/a.flac')).toBeNull();
+    off();
+  });
 });
 
 describe('bootstrapAuth', () => {

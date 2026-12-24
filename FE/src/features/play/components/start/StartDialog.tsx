@@ -13,8 +13,10 @@ import { formatDuration } from '@/domain/time/formatTime';
 import { LevelBadge } from '@/components/song/LevelBadge';
 import { PlayIcon } from '@/components/song/StudioIcons';
 import { Button } from '@/components/ui/action/Button';
+import type { LoadProgress } from '@/audio/Accompaniment';
 import { Dialog } from '@/components/ui/overlay/Dialog';
 import { DeviceCheck } from './DeviceCheck';
+import { LoadingLabel } from './LoadingLabel';
 import './start-dialog.css';
 
 export interface StartDialogProps {
@@ -34,8 +36,10 @@ export interface StartDialogProps {
   notices?: string[];
   /** 스네어 재정렬이 걸려 있으면 안내 줄에 프롬프트를 보인다(시작을 막지 않음) */
   realign?: RealignInfo | null;
-  /** 채보를 불러오는 중이면 ▶ 플레이 자리에 스피너 */
+  /** 채보·반주를 불러오는 중이면 ▶ 플레이 자리에 스피너 또는 진행률 */
   loading?: boolean;
+  /** 반주를 받는 중이면 그 진행 */
+  progress?: LoadProgress | null;
   /** 채보·반주를 불러오지 못했을 때의 문구. 있으면 [다시 시도] */
   error?: string | null;
   /** 카운트다운 켬(1)·끔(0). 안내 문구용 */
@@ -47,6 +51,8 @@ export interface StartDialogProps {
   /** 있을 때만 [다시 연결]을 보인다(setup 창) */
   onReconnect?: () => void;
   onRetry?: () => void;
+  /** 있으면 불러오는 중·오류일 때 [반주 없이 시작]을 함께 보인다 */
+  onSkipAccompaniment?: () => void;
   onClose: () => void;
 }
 
@@ -63,6 +69,7 @@ export function StartDialog({
   notices = [],
   realign,
   loading = false,
+  progress = null,
   error = null,
   countInBars,
   goodMsNote = null,
@@ -70,6 +77,7 @@ export function StartDialog({
   onSetup,
   onReconnect,
   onRetry,
+  onSkipAccompaniment,
   onClose,
 }: StartDialogProps) {
   const startRef = useRef<HTMLButtonElement>(null);
@@ -159,6 +167,11 @@ export function StartDialog({
         <p className={`start-dialog-guide${isPlay ? '' : ' need'}`}>{guide}</p>
       )}
 
+      {isPlay && (error || loading) && onSkipAccompaniment && (
+        <Button variant="secondary" className="start-dialog-skip" onClick={onSkipAccompaniment}>
+          반주 없이 시작
+        </Button>
+      )}
       <div className="start-dialog-actions">
         <Button variant="secondary" ref={cancelRef} onClick={onClose}>
           취소
@@ -170,7 +183,7 @@ export function StartDialog({
             </Button>
           ) : loading ? (
             <Button disabled>
-              <span className="spinner" role="status" aria-label="불러오는 중" />
+              <LoadingLabel progress={progress} />
             </Button>
           ) : (
             <Button ref={startRef} leadingIcon={<PlayIcon size={16} />} onClick={onStart}>

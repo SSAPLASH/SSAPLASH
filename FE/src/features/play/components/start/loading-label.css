@@ -1,0 +1,21 @@
+/* 비활성 버튼은 흐리고 글자가 어두워 진행률이 안 읽힌다. 진행률을 보이는 동안만 또렷하게 둔다 */
+.ui-btn:disabled:has(.play-loading-text) {
+  background: var(--surface-3);
+  border-color: var(--line-strong);
+  color: var(--text-1);
+  opacity: 1;
+}
+/* 숫자가 바뀌어도 글자가 흔들리지 않게 폭이 같은 숫자를 쓴다 */
+.play-loading-text {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* 화면 낭독용. 보이지 않게만 한다 */
+.play-loading-spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

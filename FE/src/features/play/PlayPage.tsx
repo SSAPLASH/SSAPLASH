@@ -35,6 +35,7 @@ import { planCoachDisplay } from '@/features/play/components/stage/coach/coachDi
 import { CoachHandChip } from '@/features/play/components/stage/coach/CoachHandChip';
 import { HitReadout } from '@/features/play/components/stage/HitReadout';
 import { StartDialog } from '@/features/play/components/start/StartDialog';
+import { useAccompanimentLoad } from '@/features/play/components/start/useAccompanimentLoad';
 import { pedalConnected, pedalRequired } from '@/domain/kit/device/pedalStatus';
 import { visualPadOf } from '@/domain/kit/drumKit';
 import { LaneLinkLayer, type GuideLevel } from '@/features/play/components/stage/link/LaneLinkLayer';
@@ -87,7 +88,7 @@ import { useLive } from '@/store/liveStore';
 import { clockSkewText } from '@/domain/kit/device/arrivalSkew';
 import { liveAimSource } from './liveAim';
 import { useReconnect } from '@/store/reconnectStore';
-import { useSongs, type LoadedChart } from '@/store/songStore';
+import { useSongs } from '@/store/songStore';
 
 // 단계는 URL 파라미터 상태·세션에서 렌더 중 파생한다. paused는 pauseReason으로 표시
 type Stage = PlayStageName;
@@ -96,13 +97,6 @@ const GAME_HUD_INSET = 104;
 
 /** 진단 빌드(VITE_MONITOR)에서만 코칭 그림자 평가를 켠다. 상수 분기라 미설정 빌드에는 코드가 남지 않는다 */
 const MONITOR_ENABLED = import.meta.env.VITE_MONITOR === 'true';
-
-/** 반주 디코드 결과. loaded가 현재 URL 파라미터의 결과와 같을 때만 유효하다 */
-interface AccResult {
-  loaded: LoadedChart;
-  ok: boolean;
-  error?: string;
-}
 
 function PlayPageBody() {
   const navigate = useNavigate();
@@ -144,7 +138,6 @@ function PlayPageBody() {
   // 곡 상세(커버·가수·연습 단계 목록). 시작 확인 창·연주 화면이 쓴다
   const [detail, setDetail] = useState<SongDetail | null>(null);
   const [acc] = useState(() => new Accompaniment(audioEngine));
-  const [accResult, setAccResult] = useState<AccResult | null>(null);
   const clockRef = useRef<PlayClock | null>(null);
   // 준비 조건 미충족이면 시작하지 못한다(키보드 전용은 면제). 키 핸들러·begin이 최신 값을 보도록 ref에도 둔다
   const { ready, missing } = useReadiness();
@@ -158,11 +151,14 @@ function PlayPageBody() {
     readyRef.current = ready;
   }, [ready]);
 
+  // [반주 없이 시작]을 고른 채보. 이번 판에만 쓰고 다시 시작하면 비운다(설정으로 남기지 않는다)
+  const [skipFor, setSkipFor] = useState<number | null>(null);
+  const skipAccompaniment = skipFor !== null && skipFor === chartIdParam;
   // 반주 URL: 개발 override > 자산. 없으면 반주 없이 클릭만. 게임은 반주를 끄는 옵션이 없어 있으면 항상 불러온다
-  const accUrl = paramLoaded ? (ACCOMPANIMENT_OVERRIDE ?? paramLoaded.assets?.accompanimentUrl ?? null) : null;
-  const accCurrent = accResult && accResult.loaded === paramLoaded ? accResult : null;
-  const accError = accUrl !== null && accCurrent && !accCurrent.ok ? (accCurrent.error ?? '반주를 불러오지 못했습니다.') : null;
-  const readyChart: Chart | null = paramLoaded && (accUrl === null || accCurrent?.ok) ? paramLoaded.chart : null;
+  const accUrl = paramLoaded && !skipAccompaniment ? (ACCOMPANIMENT_OVERRIDE ?? paramLoaded.assets?.accompanimentUrl ?? null) : null;
+  // 반주는 시작 전에 디코드해 둔다
+  const { ready: accReady, error: accError, progress: accProgress, slow: accSlow } = useAccompanimentLoad(acc, paramLoaded, accUrl);
+  const readyChart: Chart | null = paramLoaded && accReady ? paramLoaded.chart : null;
 
   // 판정 폭: 쉬운 채보·입문 코스 연주 레슨이면 GOOD을 넓힌다(PLAY-004 3-5). 세션·타이밍 막대·진단 줄·플레이 로그가 이 값 하나를 쓴다
   const lessons = useLessons((l) => l.list)?.items ?? NO_LESSONS;
@@ -333,30 +329,6 @@ function PlayPageBody() {
       cancelled = true;
     };
   }, [songIdParam, selectSong]);
-
-  // 반주는 시작 대기가 되면 디코드해 둔다. URL이 바뀌면(다른 곡) 이전 로드는 취소한다
-  useEffect(() => {
-    if (!paramLoaded) return;
-    if (!accUrl) {
-      acc.unload();
-      return;
-    }
-    const ctrl = new AbortController();
-    acc.load(accUrl, ctrl.signal).then(
-      () => {
-        if (!ctrl.signal.aborted) setAccResult({ loaded: paramLoaded, ok: true });
-      },
-      (e: unknown) => {
-        if (ctrl.signal.aborted) return;
-        setAccResult({
-          loaded: paramLoaded,
-          ok: false,
-          error: e instanceof Error ? e.message : '반주를 불러오지 못했습니다.',
-        });
-      },
-    );
-    return () => ctrl.abort();
-  }, [paramLoaded, accUrl, acc]);
 
   // 비동기 거름·LLM 구간 문구는 늦게 온다. 그사이 다른 판으로 바뀌었으면 띄우지 않는다
   const showCoachMessage = useCallback(
@@ -774,7 +746,19 @@ function PlayPageBody() {
     setStartTarget((t) => (t === null ? t : { song: songIdParam, chart: fallbackChart }));
   }, [stage, songIdParam, fallbackChart, selectParam]);
 
-  const loadError = paramStatus === 'error' ? (param.error ?? '채보를 불러오지 못했습니다.') : accError;
+  const sameSong = detail !== null && (songIdParam === null || detail.id === songIdParam);
+  // 반주 정보 조회 실패는 「반주 없는 곡」과 다르다. 말없이 반주 없이 시작하지 않고 고르게 한다(반주가 없다고 확인된 곡은 그대로 시작)
+  const accLookupFailed =
+    paramLoaded?.assetsFailed === true && !ACCOMPANIMENT_OVERRIDE && !skipAccompaniment && !(sameSong && detail.accompanimentStatus === 'NONE');
+  const accProblem = accError ?? (accLookupFailed ? '반주 정보를 불러오지 못했어요.' : null);
+  const loadError = paramStatus === 'error' ? (param.error ?? '채보를 불러오지 못했습니다.') : accProblem;
+  // 창이 떠 있었어도 이 선택이 곧 시작 의사이므로 자동 시작으로 돌린다. 기기 준비·재정렬이 남았으면 창이 그대로 있다
+  const skipAndStart = () => {
+    void unlockAudio();
+    setSkipFor(chartIdParam);
+    setPopupSeen(false);
+  };
+  const offerSkip = accProblem !== null || accSlow ? skipAndStart : undefined;
   // 팝업을 띄워야 하는 경우: 기기 준비 안 됨(E3) · 불러오기 실패(E5) · 스네어 재정렬(E8) · 기기 시각 차이 경고(PLAY-006, 시작은 막지 않는다)
   const popupWanted = startOpen && (!ready || loadError !== null || realign.pending || clockSkew !== null);
   // 렌더 중 상태 맞춤(React 허용 패턴): 시작 대기가 끝나면 비우고, 팝업이 필요해지는 순간 기억한다
@@ -792,8 +776,6 @@ function PlayPageBody() {
     if (autoStart) void startPlay();
   }, [autoStart, startPlay]);
 
-  const sameSong = detail !== null && (songIdParam === null || detail.id === songIdParam);
-
   // 곡 선택(+필요할 때만 뜨는 팝업). 연주 단계가 아니면 항상 곡 선택이 바닥에 있다
   if (stage !== 'play' || !chart || !activeSession) {
     const chartDifficulty = chart?.difficulty ?? detail?.charts.find((c) => c.id === chartIdParam)?.difficulty ?? 'NORMAL';
@@ -805,9 +787,12 @@ function PlayPageBody() {
             <SongPicker
               mode="play"
               starting={startTarget !== null}
+              progress={accProgress}
+              onSkipAccompaniment={offerSkip}
               onStart={(song, chartId) => {
                 // 클릭 안에서 오디오 잠금을 미리 풀어 둔다(자동 시작은 클릭 뒤 비동기로 일어난다)
                 void unlockAudio();
+                setSkipFor(null);
                 param.select(song, chartId);
                 setStartTarget({ song, chart: chartId });
               }}
@@ -834,6 +819,7 @@ function PlayPageBody() {
           realign={realign.info}
           notices={clockSkew ? [clockSkewText(clockSkew)] : []}
           loading={loadError === null && stage !== 'ready'}
+          progress={accProgress}
           error={loadError}
           onStart={() => void startPlay()}
           onSetup={() =>
@@ -841,6 +827,7 @@ function PlayPageBody() {
           }
           onReconnect={reconnectAvailable ? () => void reconnect() : undefined}
           onRetry={param.reload}
+          onSkipAccompaniment={offerSkip}
           onClose={closeStart}
         />
         {timingDialog}
