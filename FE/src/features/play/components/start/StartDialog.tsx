@@ -51,6 +51,8 @@ export interface StartDialogProps {
   /** 있을 때만 [다시 연결]을 보인다(setup 창) */
   onReconnect?: () => void;
   onRetry?: () => void;
+  /** 있으면 불러오는 중·오류일 때 [반주 없이 시작]을 함께 보인다 */
+  onSkipAccompaniment?: () => void;
   onClose: () => void;
 }
 
@@ -75,6 +77,7 @@ export function StartDialog({
   onSetup,
   onReconnect,
   onRetry,
+  onSkipAccompaniment,
   onClose,
 }: StartDialogProps) {
   const startRef = useRef<HTMLButtonElement>(null);
@@ -164,6 +167,11 @@ export function StartDialog({
         <p className={`start-dialog-guide${isPlay ? '' : ' need'}`}>{guide}</p>
       )}
 
+      {isPlay && (error || loading) && onSkipAccompaniment && (
+        <Button variant="secondary" className="start-dialog-skip" onClick={onSkipAccompaniment}>
+          반주 없이 시작
+        </Button>
+      )}
       <div className="start-dialog-actions">
         <Button variant="secondary" ref={cancelRef} onClick={onClose}>
           취소

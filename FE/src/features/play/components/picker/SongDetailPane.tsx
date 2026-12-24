@@ -34,6 +34,8 @@ export interface QuickStartProps {
   starting?: boolean;
   /** 시작 대기 중 반주를 받고 있으면 그 진행 */
   progress?: LoadProgress | null;
+  /** 있으면 ▶ 플레이 아래에 [반주 없이 시작]을 보인다(반주를 오래 받는 중일 때) */
+  onSkipAccompaniment?: () => void;
   /** ▶ 플레이 */
   onStart: () => void;
   /** true면 ▶ 플레이를 누를 수 있게 된 뒤 그 버튼에 포커스를 한 번 주고, 카드 전체가 보이게 스크롤한다(다시 하기·추천으로 곡을 골라 둔 채 들어왔을 때) */
@@ -160,6 +162,11 @@ export function SongDetailPane({
           {q.starting ? <LoadingLabel progress={q.progress ?? null} /> : '플레이'}
         </Button>
       </div>
+      {q.starting && q.onSkipAccompaniment && (
+        <Button variant="secondary" size="sm" className="play-sd-skip" onClick={q.onSkipAccompaniment}>
+          반주 없이 시작
+        </Button>
+      )}
       {similar && <SimilarRow similar={similar} onPick={onSimilarPick} />}
     </aside>
   );
