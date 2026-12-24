@@ -291,7 +291,7 @@ NCS 50곡(표 `configs/ncs/songs.csv`)을 서비스 채보로 만들어 운영 �
 
 BE 채보 작업 워커 API(`/internal/v1/chart-jobs`, S15P31A307-160)에서 작업을 가져가 음원 분리와 드럼 채보를 돌리고 결과를 돌려주는 상시 프로세스다. 작업 하나를 분리 → 채보까지 한 워커가 처리하고, 한 번에 작업 하나만 한다. 실제 모델이 필요하므로 `uv sync --extra models --extra transcribers`가 끝난 환경에서 돌린다.
 
-흐름: claim → 원곡 내려받기(크기·sha256을 배정과 대조) → 음악 여부 검사(아래 "분리 전 음악 여부 검사") → 분리(`duration_ms`로 BE 길이에 맞춤) → flac 두 개를 서명 URL로 올리기 → 분리 결과 제출 → 같은 claim 재조회로 TRANSCRIBING 배정 받기 → 채보(로컬 드럼 트랙의 sha256이 배정과 같으면 그대로 쓰고, 박은 작업 폴더에 남은 원곡에서 찾음) → 채보 결과 제출. heartbeat는 별도 스레드에서 10초마다 보내고 진행률은 분리 0~49, 분리 인수 뒤 50, 채보 50~99다. 분리·채보 모델과 음악 여부 검사 분류 모델은 첫 claim 전에 한 번 올린다.
+흐름: claim → 원곡 내려받기(크기·sha256을 배정과 대조) → 음악 여부 검사(아래 "분리 전 음악 여부 검사") → 분리(`duration_ms`로 BE 길이에 맞춤) → 드럼 트랙·반주를 서명 URL로 올리기 → 분리 결과 제출 → 같은 claim 재조회로 TRANSCRIBING 배정 받기 → 채보(로컬 드럼 트랙의 sha256이 배정과 같으면 그대로 쓰고, 박은 작업 폴더에 남은 원곡에서 찾음) → 채보 결과 제출. heartbeat는 별도 스레드에서 10초마다 보내고 진행률은 분리 0~49, 분리 인수 뒤 50, 채보 50~99다. 분리·채보 모델과 음악 여부 검사 분류 모델은 첫 claim 전에 한 번 올린다.
 
 | 환경 변수 | 필수 | 기본값 | 뜻 |
 | --- | --- | --- | --- |
@@ -318,7 +318,7 @@ uv run ssaplash-worker run
 
 연주 중 LLM 구간 코칭 워커 `ssaplash-worker live-run`과 그 환경 변수 `SSAPLASH_LIVE_*`는 [docs/live-coach-llm.md](docs/live-coach-llm.md)에 있다.
 
-종료 코드는 0 정상, 1 설정·모델 오류, 2 인증 실패(401)다. 로그는 표준 오류로 나가며 토큰과 서명 URL은 남기지 않는다. 종료 신호(Ctrl+C, SIGTERM)를 한 번 받으면 처리 중인 작업을 끝내고 멈추고, 두 번 받으면 바로 끝낸다(임대가 만료되면 BE가 다시 배정한다). 분리 모델 설정(`configs/chart/separation.yaml`)의 출력은 BE 계약대로 flac 44,100Hz여야 하며 아니면 시작하지 않는다.
+종료 코드는 0 정상, 1 설정·모델 오류, 2 인증 실패(401)다. 로그는 표준 오류로 나가며 토큰과 서명 URL은 남기지 않는다. 종료 신호(Ctrl+C, SIGTERM)를 한 번 받으면 처리 중인 작업을 끝내고 멈추고, 두 번 받으면 바로 끝낸다(임대가 만료되면 BE가 다시 배정한다). 분리 모델 설정(`configs/chart/separation.yaml`)의 출력은 BE 계약대로 드럼 트랙이 flac 44,100Hz, 반주가 `flac` 또는 `opus`여야 하며 아니면 시작하지 않는다. **`opus`는 BE가 `audio/ogg` 반주를 받는 버전으로 배포된 뒤에만 켠다.** 그 전에 켜면 분리 결과가 거절된다. 되돌릴 때는 `accompaniment_format`을 `flac`으로 바꾸고 워커를 다시 띄운다.
 
 | 실패 | BE 보고 `code` | `retryable` | `reason` | 뒤처리 |
 | --- | --- | --- | --- | --- |
@@ -395,7 +395,7 @@ uv run ssaplash-worker run --once --separation-config configs/chart/separation_m
 uv run pytest tests/worker
 ```
 
-`--music-check-config ""`는 분리 전 음악 여부 검사를 끈다. 켜 두면 실제 분류 모델을 올리고, 합성곡은 음악이 아닌 파일로 걸릴 수 있다. 실제 모델로 같은 흐름을 보려면 세 `--*-config` 인자를 빼면 된다. `data/fake_be/job-<번호>/`에 BE 대역이 받은 flac 두 개와 결과 JSON이 남는다.
+`--music-check-config ""`는 분리 전 음악 여부 검사를 끈다. 켜 두면 실제 분류 모델을 올리고, 합성곡은 음악이 아닌 파일로 걸릴 수 있다. 실제 모델로 같은 흐름을 보려면 세 `--*-config` 인자를 빼면 된다. `data/fake_be/job-<번호>/`에 BE 대역이 받은 드럼 트랙·반주와 결과 JSON이 남는다.
 
 ### GPU 서버에서 띄우기
 
