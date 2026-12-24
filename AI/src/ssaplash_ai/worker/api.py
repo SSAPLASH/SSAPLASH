@@ -194,7 +194,7 @@ class WorkerApi:
         return str(raw.get("leaseExpiresAt", ""))
 
     def file_access(self, job_id: int, attempt_id: str, files: Sequence[dict]) -> list[FileGrant]:
-        """`POST /{jobId}/file-access`. files 항목은 {role, fileId?, sizeBytes?}."""
+        """`POST /{jobId}/file-access`. files 항목은 {role, fileId?, sizeBytes?, contentType?}."""
         body = {"attemptId": attempt_id, "files": list(files)}
         raw = self._post(f"/{job_id}/file-access", body) or {}
         return [FileGrant.from_dict(item) for item in raw.get("files", [])]

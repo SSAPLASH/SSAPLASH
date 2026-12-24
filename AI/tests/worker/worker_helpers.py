@@ -28,7 +28,7 @@ from ssaplash_ai.worker.fake_be import FAKE_TOKEN, FakeBackend, FakeBackendServe
 from ssaplash_ai.worker.job import JobRunner
 
 
-def write_mock_configs(tmp_path: Path) -> tuple[Path, Path]:
+def write_mock_configs(tmp_path: Path, accompaniment_format: str = "flac") -> tuple[Path, Path]:
     """분리 mock(half)·채보 mock(clicks, librosa bpm) 설정 yaml 두 개. 모델 다운로드 없음."""
     sep_model = tmp_path / "sep_mock.yaml"
     sep_model.write_text(
@@ -38,6 +38,7 @@ def write_mock_configs(tmp_path: Path) -> tuple[Path, Path]:
     sep_cfg = tmp_path / "separation.yaml"
     sep_cfg.write_text(
         f"model_config: {sep_model.as_posix()}\ndevice: cpu\noutput:\n  format: flac\n"
+        f"  accompaniment_format: {accompaniment_format}\n"
         "max_duration_sec: 10\n",
         encoding="utf-8",
     )
@@ -80,13 +81,14 @@ class Rig:
         keep_files: bool = False,
         send_reason: bool = False,
         music_check: MusicCheckModule | None = None,
+        accompaniment_format: str = "flac",
     ) -> None:
         self.tmp_path = tmp_path
         # 분리 전 음악 여부 검사 모듈(이미 올린 것). 없으면 검사 없이 돎
         self.music_check = music_check
         self.backend = backend if backend is not None else FakeBackend(out_dir=tmp_path / "be_out")
         self.server = FakeBackendServer(self.backend)
-        self.sep_cfg, self.tr_cfg = write_mock_configs(tmp_path)
+        self.sep_cfg, self.tr_cfg = write_mock_configs(tmp_path, accompaniment_format)
         self.env = worker_env(self.server.base_url, tmp_path / "work")
         if keep_files:
             self.env[ENV_KEEP_FILES] = "1"
