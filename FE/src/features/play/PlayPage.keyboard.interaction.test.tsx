@@ -37,7 +37,7 @@ function pressPrevented(): boolean {
 }
 
 beforeEach(async () => {
-  vi.mocked(loadChart).mockReset().mockResolvedValue({ chart, assets: null });
+  vi.mocked(loadChart).mockReset().mockResolvedValue({ chart, assets: null, assetsFailed: false });
   vi.mocked(getSong).mockReset().mockResolvedValue(detail);
   useAuth.setState({ status: 'authenticated' });
   useSongs.setState({ source: 'api' });

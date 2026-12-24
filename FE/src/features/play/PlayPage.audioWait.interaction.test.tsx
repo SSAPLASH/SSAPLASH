@@ -96,7 +96,7 @@ beforeEach(() => {
   vi.mocked(listSongs).mockReset().mockResolvedValue({ items: [detail], hasNext: false });
   vi.mocked(loadChart).mockReset().mockImplementation(async ({ chartId }) => ({
     chart: { ...BUILTIN_CHARTS[0], title: '시험곡', chartId, songNumericId: 1, chartVersionId: chartId + 100, difficulty: chartId === 12 ? 'HARD' : 'EASY' },
-    assets: { accompanimentUrl: 'https://x/acc.mp3' } as never,
+    assets: { accompanimentUrl: 'https://x/acc.mp3' } as never, assetsFailed: false,
   }));
   useSongs.setState({ source: 'api', selectSong: vi.fn().mockResolvedValue(detail) });
   useAuth.setState({ status: 'authenticated', user: { id: 1 } as UserMe });

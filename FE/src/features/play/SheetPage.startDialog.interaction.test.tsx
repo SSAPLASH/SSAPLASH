@@ -96,7 +96,7 @@ beforeEach(() => {
   vi.mocked(listSongs).mockReset().mockResolvedValue({ items: [detail], hasNext: false });
   vi.mocked(loadChart).mockReset().mockImplementation(async ({ chartId }) => ({
     chart: { ...BUILTIN_CHARTS[0], title: '시험곡', chartId, songNumericId: 1, chartVersionId: chartId + 100, difficulty: chartId === 12 ? 'HARD' : 'EASY' },
-    assets: { accompanimentUrl: 'https://x/acc.mp3' } as never,
+    assets: { accompanimentUrl: 'https://x/acc.mp3' } as never, assetsFailed: false,
   }));
   useSongs.setState({ source: 'api', selectSong: vi.fn().mockResolvedValue(detail) });
   useAuth.setState({ status: 'authenticated', user: { id: 1 } as UserMe });
@@ -268,6 +268,14 @@ describe('SheetPage 반주 설정', () => {
     show('/sheet?song=1&chart=12&start=1');
     await screen.findByRole('button', { name: '플레이' });
     await waitFor(() => expect(accLoad()).toHaveBeenCalled());
+  });
+
+  it('반주 정보 조회가 실패하면 반주 없이 연주한다고 알리고 시작은 막지 않는다', async () => {
+    const ok = await vi.mocked(loadChart).getMockImplementation()!({ songId: 1, chartId: 12 });
+    vi.mocked(loadChart).mockResolvedValue({ ...ok, assets: null, assetsFailed: true });
+    show('/sheet?song=1&chart=12&start=1');
+    await screen.findByRole('button', { name: '플레이' });
+    expect(screen.getByText('반주 정보를 불러오지 못했어요. 지금 시작하면 반주 없이 연주해요.')).toBeTruthy();
   });
 
   it('반주를 끄면 반주를 불러오지 않는다', async () => {

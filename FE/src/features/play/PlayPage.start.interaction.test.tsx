@@ -17,6 +17,7 @@ import { BUILTIN_CHARTS } from '@/domain/song/chart';
 import type { UserMe } from '@/domain/account/auth';
 import type { SongDetail } from '@/domain/song/songCatalog';
 import { Accompaniment, type LoadProgress } from '@/audio/Accompaniment';
+import { SLOW_LOAD_MS } from '@/features/play/components/start/useAccompanimentLoad';
 import { PlayPage } from './PlayPage';
 
 // PlayClock 생성 인자를 잡는다(clickOn 확인용)
@@ -115,7 +116,7 @@ beforeEach(() => {
   vi.mocked(listSongs).mockReset().mockResolvedValue({ items: [detail], hasNext: false });
   vi.mocked(loadChart).mockReset().mockImplementation(async ({ chartId }) => ({
     chart: { ...BUILTIN_CHARTS[0], title: '시험곡', chartId, songNumericId: 1, chartVersionId: chartId + 100, difficulty: chartId === 12 ? 'HARD' : 'EASY' },
-    assets: { accompanimentUrl: 'https://x/acc.mp3' } as never,
+    assets: { accompanimentUrl: 'https://x/acc.mp3' } as never, assetsFailed: false,
   }));
   useSongs.setState({ source: 'api', selectSong: vi.fn().mockResolvedValue(detail) });
   useAuth.setState({ status: 'authenticated', user: { id: 1 } as UserMe });
@@ -186,7 +187,7 @@ describe('PlayPage 시작 흐름', () => {
     });
     vi.mocked(loadChart).mockImplementation(async ({ chartId }) => {
       await gate;
-      return { chart: { ...BUILTIN_CHARTS[0], title: '시험곡', chartId, songNumericId: 1, chartVersionId: chartId + 100 }, assets: null };
+      return { chart: { ...BUILTIN_CHARTS[0], title: '시험곡', chartId, songNumericId: 1, chartVersionId: chartId + 100 }, assets: null, assetsFailed: false };
     });
     show();
     await clickCardPlay();
@@ -284,16 +285,100 @@ describe('PlayPage 시작 흐름', () => {
     await waitFor(() => expect(playing()).toBe(true));
   });
 
-  it('반주를 못 읽으면 오류 문구와 [다시 시도]가 팝업에 보이고 반주 끄기 안내는 없다', async () => {
+  it('반주를 못 읽으면 오류 문구와 [다시 시도]·[반주 없이 시작]이 팝업에 보인다', async () => {
     accLoad().mockRejectedValueOnce(new Error('반주 오류'));
     show();
     await clickCardPlay();
     const dialog = await screen.findByRole('dialog');
     const alert = await within(dialog).findByRole('alert');
     expect(alert.textContent).toContain('반주 오류');
-    expect(alert.textContent).not.toContain('반주를 끄면');
+    expect(within(dialog).getByRole('button', { name: '반주 없이 시작' })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: '다시 시도' }));
     await within(dialog).findByRole('button', { name: '플레이' });
+  });
+
+  it('반주를 못 읽었을 때 [반주 없이 시작]을 누르면 바로 시작하고 반주를 다시 받지 않는다', async () => {
+    accLoad().mockRejectedValueOnce(new Error('반주 오류'));
+    show();
+    await clickCardPlay();
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(await within(dialog).findByRole('button', { name: '반주 없이 시작' }));
+    await waitFor(() => expect(playing()).toBe(true));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(accLoad()).toHaveBeenCalledTimes(1);
+  });
+
+  const lookupFails = () =>
+    vi.mocked(loadChart).mockImplementation(async ({ chartId }) => ({
+      chart: { ...BUILTIN_CHARTS[0], title: '시험곡', chartId, songNumericId: 1, chartVersionId: chartId + 100 },
+      assets: null,
+      assetsFailed: true,
+    }));
+
+  it('반주 정보 조회가 실패하면 말없이 시작하지 않고 고르게 한다. [다시 시도]가 되면 반주를 받는다', async () => {
+    const ok = vi.mocked(loadChart).getMockImplementation()!;
+    lookupFails();
+    show();
+    await clickCardPlay();
+    const dialog = await screen.findByRole('dialog');
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('반주 정보를 불러오지 못했어요');
+    expect(within(dialog).getByRole('button', { name: '반주 없이 시작' })).toBeTruthy();
+    expect(playing()).toBe(false);
+    vi.mocked(loadChart).mockImplementation(ok);
+    fireEvent.click(within(dialog).getByRole('button', { name: '다시 시도' }));
+    await within(dialog).findByRole('button', { name: '플레이' });
+    expect(accLoad()).toHaveBeenCalledTimes(1);
+  });
+
+  it('조회가 실패해도 반주가 없는 곡이면 그대로 시작한다', async () => {
+    useSongs.setState({ selectSong: vi.fn().mockResolvedValue({ ...detail, hasAccompaniment: false, accompanimentStatus: 'NONE' }) });
+    lookupFails();
+    show();
+    await clickCardPlay();
+    await waitFor(() => expect(playing()).toBe(true));
+  });
+
+  it('채보를 못 읽었을 때는 [반주 없이 시작]을 권하지 않는다', async () => {
+    vi.mocked(loadChart).mockRejectedValueOnce(new Error('채보 오류'));
+    show();
+    await clickCardPlay();
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('alert');
+    expect(within(dialog).queryByRole('button', { name: '반주 없이 시작' })).toBeNull();
+  });
+
+  it('반주를 10초 넘게 받으면 진행률을 둔 채 카드에서 [반주 없이 시작]을 권한다. 다음 판에는 다시 반주를 받는다', async () => {
+    accLoad().mockImplementation(() => new Promise<void>(() => undefined));
+    // 10초 타이머만 잡아 두었다가 직접 울린다
+    const slow: (() => void)[] = [];
+    const real = globalThis.setTimeout;
+    const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number, ...rest: unknown[]) => {
+      if (ms !== SLOW_LOAD_MS) return real(fn, ms, ...(rest as []));
+      slow.push(fn);
+      return 0;
+    }) as never);
+    try {
+      show();
+      await clickCardPlay();
+      await waitFor(() => expect(accLoad()).toHaveBeenCalled());
+      act(() => (accLoad().mock.calls[0][1].onProgress as (p: LoadProgress) => void)({ phase: 'download', loaded: 45, total: 100 }));
+      expect(screen.queryByRole('button', { name: '반주 없이 시작' })).toBeNull();
+      act(() => slow.forEach((fn) => fn()));
+      expect(document.querySelector('.play-sd-play .play-loading-text')?.textContent).toBe('반주 45%');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: '반주 없이 시작' }));
+      await waitFor(() => expect(playing()).toBe(true));
+      expect(accLoad().mock.calls[0][1].signal.aborted).toBe(true);
+      expect(accLoad()).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+    // 나가서 같은 곡을 다시 시작하면 반주를 받는다
+    fireEvent.keyDown(window, { code: 'Escape' });
+    const pause = await screen.findByRole('dialog', { name: '일시정지' });
+    fireEvent.click(within(pause).getByRole('button', { name: /나가기/ }));
+    await clickCardPlay();
+    await waitFor(() => expect(accLoad()).toHaveBeenCalledTimes(2));
   });
 
   it('서버 최고 기록을 못 읽어도 시작을 막지 않고 창 쪽 안내도 없다', async () => {

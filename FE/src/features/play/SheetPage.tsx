@@ -881,6 +881,9 @@ function SheetPageBody() {
     const sameSong = detail !== null && (songIdParam === null || detail.id === songIdParam);
     const chartDifficulty = chart?.difficulty ?? detail?.charts.find((c) => c.id === chartIdParam)?.difficulty ?? 'NORMAL';
     const loadError = paramStatus === 'error' ? (param.error ?? '채보를 불러오지 못했습니다.') : accError ? `${accError} 반주를 끄면 바로 시작할 수 있어요.` : null;
+    // 조회 실패를 「반주 없음」으로만 보이지 않게 알린다(반주가 없다고 확인된 곡·반주를 끈 경우는 제외)
+    const accLookupFailed =
+      paramLoaded?.assetsFailed === true && !ACCOMPANIMENT_OVERRIDE && accEnabled && !(sameSong && detail.accompanimentStatus === 'NONE');
     // 박 분할 풀이 문구와 예시 소리의 기준 BPM(채보를 아직 못 불러왔으면 곡 정보의 BPM)
     const startSongBpm = chart?.bpm ?? (sameSong ? detail.bpm : undefined);
     const pickSubdivision = (v: SubdivisionPref) => {
@@ -919,7 +922,7 @@ function SheetPageBody() {
           loading={loadError === null && stage !== 'ready'}
           progress={accProgress}
           error={loadError}
-          notices={[...(chart?.variableTempo ? ['변박 곡은 현재 지원하지 않습니다(고정 템포로 표시)'] : []), ...(clockSkew ? [clockSkewText(clockSkew)] : [])]}
+          notices={[...(accLookupFailed ? ['반주 정보를 불러오지 못했어요. 지금 시작하면 반주 없이 연주해요.'] : []), ...(chart?.variableTempo ? ['변박 곡은 현재 지원하지 않습니다(고정 템포로 표시)'] : []), ...(clockSkew ? [clockSkewText(clockSkew)] : [])]}
           options={
             <PlayOptions
               rows={['metronome', 'padCount', 'accompaniment', 'recording']}

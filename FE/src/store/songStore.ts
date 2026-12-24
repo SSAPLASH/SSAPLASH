@@ -64,6 +64,8 @@ export interface LoadedChart {
   chart: Chart;
   /** 자산 조회 실패 또는 내장 소스면 null */
   assets: ChartAssetsDto | null;
+  /** 자산 조회가 실패했는가. 원래 반주가 없는 곡(false)과 가려, 말없이 반주 없이 시작하지 않게 한다 */
+  assetsFailed: boolean;
 }
 
 /**
@@ -75,19 +77,21 @@ export async function loadChart(args: { songId: number; chartId: number }, signa
   if (SONGS_SOURCE === 'builtin') {
     const chart = builtinChart(args.chartId);
     if (!chart) throw new Error('채보를 찾을 수 없습니다.');
-    return { chart, assets: null };
+    return { chart, assets: null, assetsFailed: false };
   }
   try {
     const detail = await getChartLatest(args.chartId, signal);
     const chart = chartFromDetail(detail, false);
     let assets: ChartAssetsDto | null = null;
+    let assetsFailed = false;
     try {
       assets = await getChartAssets(detail.chartVersionId, signal);
     } catch {
-      // 자산(반주·악보 이미지)이 없어도 채보는 연주할 수 있다
+      // 자산(반주·악보 이미지)이 없어도 채보는 연주할 수 있다. 실패했다는 사실만 알린다
+      assetsFailed = true;
     }
     if (assets?.accompanimentUrl) chart.hasAccompaniment = true;
-    return { chart, assets };
+    return { chart, assets, assetsFailed };
   } catch (e) {
     throw new Error(messageOf(e), { cause: e });
   }

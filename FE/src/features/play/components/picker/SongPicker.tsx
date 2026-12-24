@@ -70,6 +70,8 @@ interface Props {
   starting?: boolean;
   /** 시작 대기 중 반주를 받고 있으면 그 진행 */
   progress?: LoadProgress | null;
+  /** 반주를 오래 받는 중이면 카드에 [반주 없이 시작]을 보인다 */
+  onSkipAccompaniment?: () => void;
 }
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -146,7 +148,7 @@ function emptyCopy(
 
 type DetailState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; detail: SongDetail };
 
-export function SongPicker({ onStart, mode, starting, progress }: Props) {
+export function SongPicker({ onStart, mode, starting, progress, onSkipAccompaniment }: Props) {
   const source = useSongs((s) => s.source);
   const selectSong = useSongs((s) => s.selectSong);
   const presets = useSettings((s) => s.presets);
@@ -530,6 +532,7 @@ export function SongPicker({ onStart, mode, starting, progress }: Props) {
                 bestByChart,
                 starting,
                 progress,
+                onSkipAccompaniment,
                 onStart: () => selectedId !== null && start(selectedId),
                 // 리듬 게임은 주소로 골라 둔 곡이면 ▶ 플레이에 포커스를 준다. 악보 연습은 시작 확인 창이 포커스를 가져간다
                 focusStart: mode === 'play' && deepTarget !== undefined && selectedId === deepTarget.id,
