@@ -186,3 +186,7 @@
   font-size: 17px;
   font-weight: 700;
 }
+/* 반주를 오래 받을 때만 나오는 보조 동작 */
+.play-sd .play-sd-skip {
+  width: 100%;
+}
