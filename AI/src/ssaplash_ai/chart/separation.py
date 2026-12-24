@@ -5,6 +5,7 @@
 진행 콜백 on_progress(stage, fraction): stage는 LOAD_INPUT·SEPARATE·WRITE.
 
 duration_ms를 주면 출력 두 파일을 그 길이에 맞춰 끝에서만 자르거나 채움.
+반주는 설정에 따라 Ogg Opus(accompaniment.ogg)로 저장할 수 있음. 드럼 트랙은 채보 입력이라 무손실만.
 저장 전 피크 처리: 드럼 트랙은 피크가 OUTPUT_PEAK_DBFS를 넘으면 파일 전체 볼륨을 낮추고(채보 입력이라 파형은 그대로),
 반주는 넘는 순간만 누르는 리미터를 걺. 그래서 드럼 + 반주가 원곡과 같지 않을 수 있음.
 """
@@ -22,7 +23,13 @@ from ssaplash_ai.bench.metrics.resource_usage import cuda_available, measure_res
 from ssaplash_ai.bench.separators import BaseSeparator, SeparatorConfig, create_separator
 from ssaplash_ai.bench.separators.postprocess import LIMIT_DBFS, limit_peaks
 from ssaplash_ai.chart.audio_io import duration_ms as samples_to_ms
-from ssaplash_ai.chart.audio_io import fit_length, read_audio_file, samples_for_ms, write_audio_file
+from ssaplash_ai.chart.audio_io import (
+    fit_length,
+    read_audio_file,
+    samples_for_ms,
+    write_audio_file,
+    write_opus_file,
+)
 from ssaplash_ai.chart.config import SeparationConfig
 from ssaplash_ai.chart.errors import (
     ChartError,
@@ -150,7 +157,7 @@ class SeparationModule:
         on_progress: ProgressCallback | None = None,
         duration_ms: int | None = None,
     ) -> SeparationOutput:
-        """원곡 파일 → out_dir/drums.<형식>, out_dir/accompaniment.<형식> 저장 → SeparationOutput.
+        """원곡 파일 → out_dir/drums.<형식>, out_dir/accompaniment.<형식, opus는 ogg> 저장 → SeparationOutput.
 
         duration_ms를 주면(워커가 BE claim의 원곡 길이를 넘김) 출력 두 파일을 그 길이의 샘플 수에
         맞추고 결과 duration_ms에 그 값을 씀. 없으면 원곡 샘플 수 그대로.
@@ -190,9 +197,7 @@ class SeparationModule:
         notify("WRITE", 0.0)
         out_dir = Path(out_dir)
         drum_path = write_audio_file(out_dir / f"{DRUM_STEM_NAME}.{fmt}", drums, sample_rate, fmt)
-        accomp_path = write_audio_file(
-            out_dir / f"{ACCOMPANIMENT_NAME}.{fmt}", accompaniment, sample_rate, fmt
-        )
+        accomp_path = self._write_accompaniment(out_dir, accompaniment)
         notify("WRITE", 1.0)
 
         return SeparationOutput(
@@ -208,6 +213,20 @@ class SeparationModule:
             peak_ram_mb=_mb_or_none(usage.peak_ram_mb),
             drums_gain_db=round(20.0 * math.log10(drum_gain), 2),
             accompaniment_limit_db=accomp_limit_db,
+        )
+
+    def _write_accompaniment(self, out_dir: Path, audio: np.ndarray) -> Path:
+        output = self.config.output
+        if output.accompaniment_format == "opus":
+            return write_opus_file(
+                out_dir / f"{ACCOMPANIMENT_NAME}.ogg",
+                audio,
+                output.sample_rate,
+                output.accompaniment_bitrate_kbps,
+            )
+        fmt = output.accompaniment_format
+        return write_audio_file(
+            out_dir / f"{ACCOMPANIMENT_NAME}.{fmt}", audio, output.sample_rate, fmt
         )
 
     def close(self) -> None:
