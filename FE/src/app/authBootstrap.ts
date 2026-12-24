@@ -1,4 +1,5 @@
 // 로그인 상태 접착 (설계 4-A). main.tsx에서 bootstrapInput 뒤 한 번 부른다.
+import { accompanimentCache } from '@/audio/accompanimentCache';
 import { subscribeSession } from '@/api/account/auth';
 import { bindSignupIncomplete } from './signupGate';
 import { clearPlayLogs, setPlayLogOwner } from '@/engine/playLog';
@@ -18,8 +19,16 @@ export function bindPlayLogOwner(): () => void {
   });
 }
 
+/** 로그인이 풀리면(로그아웃·만료·탈퇴) 메모리에 받아 둔 반주를 비운다. 내 곡 음원이 다음 계정에 남지 않게. 해제 함수를 돌려준다(테스트용) */
+export function bindAccompanimentCache(): () => void {
+  return useAuth.subscribe((s, prev) => {
+    if (prev.status === 'authenticated' && s.status !== 'authenticated') accompanimentCache.clear();
+  });
+}
+
 export function bootstrapAuth(): void {
   bindPlayLogOwner();
+  bindAccompanimentCache();
   // 가입 동의 전 회원의 403 SIGNUP_INCOMPLETE를 받으면 /me를 다시 읽는다
   bindSignupIncomplete();
   // 토큰이 없어지면(refresh 실패, 다른 경로의 로그아웃) 로그인 상태를 내린다. restoring·anonymous면 무시된다
