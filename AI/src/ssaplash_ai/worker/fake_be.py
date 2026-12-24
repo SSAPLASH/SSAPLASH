@@ -37,6 +37,13 @@ logger = logging.getLogger("ssaplash_ai.worker.fake_be")
 
 FAKE_TOKEN = "fake-be-token-0123456789abcdef0123456789abcdef"
 API_PREFIX = "/internal/v1/chart-jobs"
+# 역할별로 받는 형식. 채보 입력인 드럼 트랙은 무손실만
+ROLE_CONTENT_TYPES = {
+    "DRUM_STEM": ("audio/flac",),
+    "ACCOMPANIMENT": ("audio/flac", "audio/ogg"),
+}
+# Opus 반주 길이의 허용 차이(ms)
+OPUS_TOLERANCE_MS = 100
 STORAGE_PREFIX = "/storage"
 DEFAULT_WORKER_ID = "worker1"
 LEASE_SEC = 60.0
@@ -316,13 +323,21 @@ class FakeBackend:
                 elif role in ("DRUM_STEM", "ACCOMPANIMENT"):
                     if size is None or int(size) <= 0:
                         raise Rejected(400, "SIZE_REQUIRED", f"{role} sizeBytes 필요")
+                    content_type = str(item.get("contentType") or "audio/flac")
+                    if content_type not in ROLE_CONTENT_TYPES[role]:
+                        raise Rejected(400, "CONTENT_TYPE", f"{role} {content_type}")
                     if file_id is not None and str(file_id) in job.staging:
                         staged = job.staging[str(file_id)]
                         if staged.expected_size != int(size):
                             raise Rejected(400, "SIZE_MISMATCH")
+                        if staged.content_type != content_type:
+                            raise Rejected(400, "CONTENT_TYPE", "처음 발급 때와 형식이 다름")
                     else:
                         staged = StoredFile(
-                            file_id=str(uuid.uuid4()), role=role, expected_size=int(size)
+                            file_id=str(uuid.uuid4()),
+                            role=role,
+                            expected_size=int(size),
+                            content_type=content_type,
                         )
                         job.staging[staged.file_id] = staged
                         self.files[staged.file_id] = staged
@@ -367,7 +382,7 @@ class FakeBackend:
             stored = self.files.get(file_id)
             if stored is None or stored.expected_size is None:
                 raise Rejected(404, "NOT_FOUND")
-            if content_type.split(";")[0].strip() != "audio/flac":
+            if content_type.split(";")[0].strip() != stored.content_type:
                 raise Rejected(400, "CONTENT_TYPE", f"Content-Type {content_type}")
             if content_length is None or int(content_length) != stored.expected_size:
                 raise Rejected(400, "CONTENT_LENGTH", "Content-Length가 발급 때 크기와 다름")
@@ -407,7 +422,10 @@ class FakeBackend:
                         f"metrics.{key}",
                     )
                 for stored in (drum, accomp):
-                    _check_flac(stored.data or b"", job.duration_ms)
+                    if stored.content_type == "audio/ogg":
+                        _check_opus(stored.data or b"", job.duration_ms)
+                    else:
+                        _check_flac(stored.data or b"", job.duration_ms)
             except Rejected:
                 job.status = STATUS_FAILED
                 job.events.append({"type": "FAILED", "reason": "SEPARATION_INVALID"})
@@ -422,7 +440,8 @@ class FakeBackend:
             job.revision += 1
             job.events.append({"type": "SEPARATION_ACCEPTED"})
             self._save(job, "drums.flac", drum.data)
-            self._save(job, "accompaniment.flac", accomp.data)
+            suffix = ".ogg" if accomp.content_type == "audio/ogg" else ".flac"
+            self._save(job, f"accompaniment{suffix}", accomp.data)
             self._save_json(job, "separation_result.json", job.separation_result)
             receipt = self._receipt(job, envelope["resultId"], [])
             job.receipts[envelope["resultId"]] = (envelope["payloadHash"], receipt)
@@ -547,7 +566,7 @@ class FakeBackend:
             f"{role} 파일이 올라오지 않음",
         )
         assert stored is not None
-        _require(manifest.get("contentType") == "audio/flac", f"{role} contentType")
+        _require(manifest.get("contentType") == stored.content_type, f"{role} contentType")
         _require(int(manifest.get("sizeBytes", -1)) == stored.size, f"{role} sizeBytes 불일치")
         _require(str(manifest.get("sha256", "")).lower() == stored.sha256, f"{role} sha256 불일치")
         return stored
@@ -786,6 +805,21 @@ def _check_flac(data: bytes, duration_ms: int) -> None:
     actual_ms = math.ceil(info.frames * 1000 / info.samplerate)
     _require(
         actual_ms == duration_ms, f"flac 길이 {actual_ms} ms가 durationMs {duration_ms}와 다름"
+    )
+
+
+def _check_opus(data: bytes, duration_ms: int) -> None:
+    """반주 Ogg Opus 검사: 48,000Hz 스테레오, 길이는 원곡과 OPUS_TOLERANCE_MS 안."""
+    try:
+        info = sf.info(io.BytesIO(data))
+    except Exception as e:
+        raise Rejected(422, "RESULT_INVALID", f"ogg를 읽지 못함: {e}") from e
+    _require(info.format == "OGG" and info.subtype == "OPUS", "Ogg Opus가 아님")
+    _require(info.samplerate == 48000 and info.channels == 2, "48,000Hz 스테레오가 아님")
+    actual_ms = info.frames * 1000 / info.samplerate
+    _require(
+        abs(actual_ms - duration_ms) <= OPUS_TOLERANCE_MS,
+        f"ogg 길이 {actual_ms:.1f} ms가 durationMs {duration_ms}와 다름",
     )
 
 
