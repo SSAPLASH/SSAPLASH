@@ -55,9 +55,24 @@ def test_분리_출력이_flac이_아니면_ValueError(tmp_path: Path, server):
     loop = _loop(tmp_path, srv.base_url)
     cfg = loop.settings.separation_config
     cfg.write_text(
-        cfg.read_text(encoding="utf-8").replace("format: flac", "format: wav"), encoding="utf-8"
+        cfg.read_text(encoding="utf-8").replace("\n  format: flac", "\n  format: wav"),
+        encoding="utf-8",
     )
-    with pytest.raises(ValueError, match="flac"):
+    with pytest.raises(ValueError, match="분리 출력 형식은 flac"):
+        loop.load_models()
+
+
+def test_BE가_안_받는_반주_형식이면_ValueError(tmp_path: Path, server):
+    _, srv = server
+    loop = _loop(tmp_path, srv.base_url)
+    cfg = loop.settings.separation_config
+    cfg.write_text(
+        cfg.read_text(encoding="utf-8").replace(
+            "accompaniment_format: flac", "accompaniment_format: wav"
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="반주 형식"):
         loop.load_models()
 
 
