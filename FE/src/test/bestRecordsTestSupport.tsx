@@ -69,7 +69,7 @@ export function testReadyBestRecords(Page: ComponentType) {
       { songId: 1, chartId: 12, difficulty: 'HARD', mode, bestScore: 500, bestAccuracy: 0 },
       { songId: 1, chartId: 11, difficulty: 'EASY', mode: 'SHEET', bestScore: 999, bestAccuracy: 50 },
     ] });
-    vi.mocked(loadChart).mockImplementation(async ({ chartId }) => ({ chart: { ...BUILTIN_CHARTS[0], title: '시험곡', chartId, songNumericId: 1, chartVersionId: chartId + 100, difficulty: chartId === 12 ? 'HARD' : 'EASY' }, assets: null }));
+    vi.mocked(loadChart).mockImplementation(async ({ chartId }) => ({ chart: { ...BUILTIN_CHARTS[0], title: '시험곡', chartId, songNumericId: 1, chartVersionId: chartId + 100, difficulty: chartId === 12 ? 'HARD' : 'EASY' }, assets: null, assetsFailed: false }));
     useSongs.setState({ source: 'api', selectSong: vi.fn().mockResolvedValue(detail) });
     useAuth.setState({ status: 'authenticated', user: { id: 1 } as UserMe });
     useSettings.setState({ sensorKind: 'none', countInBars: 0, firstSetupDone: true });
