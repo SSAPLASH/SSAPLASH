@@ -36,6 +36,7 @@ import { planCoachDisplay } from '@/features/play/components/stage/coach/coachDi
 import { CoachHandChip } from '@/features/play/components/stage/coach/CoachHandChip';
 import { HitReadout } from '@/features/play/components/stage/HitReadout';
 import { StartDialog } from '@/features/play/components/start/StartDialog';
+import { useAccompanimentLoad } from '@/features/play/components/start/useAccompanimentLoad';
 import { pedalConnected, pedalRequired } from '@/domain/kit/device/pedalStatus';
 import { kitSizeAt, smallKitSpec } from '@/domain/kit/drumKit';
 import { useSheetKitFit } from '@/features/play/components/stage/kit/useSheetKitFit';
@@ -80,7 +81,7 @@ import { useKeyboardDrum } from '@/runtime/keyboardDrum';
 import { unlockAudio } from '@/runtime/audioUnlock';
 import { audioEngine } from '@/audio/AudioEngine';
 import { Accompaniment } from '@/audio/Accompaniment';
-import { useSongs, type LoadedChart } from '@/store/songStore';
+import { useSongs } from '@/store/songStore';
 import { useLive } from '@/store/liveStore';
 import { clockSkewText } from '@/domain/kit/device/arrivalSkew';
 import { liveAimSource } from './liveAim';
@@ -101,13 +102,6 @@ const MONITOR_ENABLED = import.meta.env.VITE_MONITOR === 'true';
 
 /** HUD 갱신 간격(ms) */
 const HUD_INTERVAL_MS = 250;
-
-/** 반주 디코드 결과. loaded가 현재 URL 파라미터의 결과와 같을 때만 유효하다 */
-interface AccResult {
-  loaded: LoadedChart;
-  ok: boolean;
-  error?: string;
-}
 
 function SheetPageBody() {
   const navigate = useNavigate();
@@ -131,7 +125,6 @@ function SheetPageBody() {
   const songIdParam = parseId(searchParams.get('song'));
   const chartIdParam = parseId(searchParams.get('chart'));
   const [acc] = useState(() => new Accompaniment(audioEngine));
-  const [accResult, setAccResult] = useState<AccResult | null>(null);
   const [pauseReason, setPauseReason] = useState<PauseReason | null>(null);
   const [hud, setHud] = useState<SessionSnapshot | null>(null);
   // HUD 표시용 곡 시각(ms)
@@ -177,9 +170,9 @@ function SheetPageBody() {
   const accEnabled = settings.accompaniment;
   const accAvailableUrl = paramLoaded ? (ACCOMPANIMENT_OVERRIDE ?? paramLoaded.assets?.accompanimentUrl ?? null) : null;
   const accUrl = accEnabled ? accAvailableUrl : null;
-  const accCurrent = accResult && accResult.loaded === paramLoaded ? accResult : null;
-  const accError = accUrl !== null && accCurrent && !accCurrent.ok ? (accCurrent.error ?? '반주를 불러오지 못했습니다.') : null;
-  const sourceChart: Chart | null = paramLoaded && (accUrl === null || accCurrent?.ok) ? paramLoaded.chart : null;
+  // 반주는 시작 전에 디코드해 둔다
+  const { ready: accReady, error: accError } = useAccompanimentLoad(acc, paramLoaded, accUrl);
+  const sourceChart: Chart | null = paramLoaded && accReady ? paramLoaded.chart : null;
   // 연습 속도(설계 MODE-003-practice-speed): 반주가 울리지 않을 때만 쓴다. 고른 값은 채보별로 기억하고(저장하지 않는다) 다른 채보에서는 100 %다.
   // 배율이 1이 아니면 채보를 늘려서 세션을 만든다 — 엔진·곡 시계·악보·메트로놈은 늘린 채보를 그대로 본다
   // 학습 코스의 연주 레슨에서는 속도를 고르지 않는다(설계 MODE-003-practice-speed D17) — 통과는 원래 빠르기 기록만 세므로(BE) 느리게 완주해도 레슨이 열리지 않는다
@@ -322,30 +315,6 @@ function SheetPageBody() {
       cancelled = true;
     };
   }, [songIdParam, selectSong]);
-
-  // 반주는 준비 화면 전에 디코드해 둔다. URL이 바뀌면(다른 곡) 이전 로드는 취소한다
-  useEffect(() => {
-    if (!paramLoaded) return;
-    if (!accUrl) {
-      acc.unload();
-      return;
-    }
-    const ctrl = new AbortController();
-    acc.load(accUrl, ctrl.signal).then(
-      () => {
-        if (!ctrl.signal.aborted) setAccResult({ loaded: paramLoaded, ok: true });
-      },
-      (e: unknown) => {
-        if (ctrl.signal.aborted) return;
-        setAccResult({
-          loaded: paramLoaded,
-          ok: false,
-          error: e instanceof Error ? e.message : '반주를 불러오지 못했습니다.',
-        });
-      },
-    );
-    return () => ctrl.abort();
-  }, [paramLoaded, accUrl, acc]);
 
   // 판정 → 노트 색(새 배열로 갱신: SheetPager가 렌더 후 ref에 복사한다) · HUD
   useEffect(() => {
