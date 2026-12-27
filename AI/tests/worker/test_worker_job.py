@@ -19,6 +19,7 @@ from worker_helpers import Rig
 
 from helpers import HITS, SR, make_hits, write_m4a, write_wav
 from ssaplash_ai.chart.errors import ChartNotTranscribableError, ChartOutputError
+from ssaplash_ai.worker.api import ApiError
 from ssaplash_ai.worker.fake_be import FAKE_TOKEN, FakeBackend, Faults
 from ssaplash_ai.worker.job import (
     STATUS_ABANDONED,
@@ -74,6 +75,76 @@ def test_정상_흐름은_DONE이고_파일과_결과가_BE에_남는다(tmp_pat
         assert accesses == ["SOURCE_AUDIO:GET", "DRUM_STEM:PUT", "ACCOMPANIMENT:PUT"]
         # 작업 폴더는 지움
         assert not any((tmp_path / "work" / "worker").iterdir())
+
+
+def _put_requests(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> list[dict]:
+    """file-access로 나간 PUT 항목을 모음."""
+    sent: list[dict] = []
+    original = rig.api.file_access
+
+    def spy(job_id, attempt_id, files):
+        sent.extend(f for f in files if "sizeBytes" in f)
+        return original(job_id, attempt_id, files)
+
+    monkeypatch.setattr(rig.api, "file_access", spy)
+    return sent
+
+
+def test_flac이면_file_access에_contentType을_넣지_않는다(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    with Rig(tmp_path) as rig:
+        rig.backend.enqueue(_song(tmp_path))
+        sent = _put_requests(rig, monkeypatch)
+        assert rig.run_one().status == STATUS_DONE
+        assert [set(f) for f in sent] == [{"role", "sizeBytes"}] * 2
+
+
+def test_opus_반주는_URL을_다시_받아도_audio_ogg로_올리고_드럼은_flac(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    with Rig(tmp_path, accompaniment_format="opus") as rig:
+        job_id = rig.backend.enqueue(_song(tmp_path))
+        sent = _put_requests(rig, monkeypatch)
+        original = rig.backend.storage_put
+        rejected = []
+
+        def put(file_id, data, content_type, content_length):
+            if content_type == "audio/ogg" and not rejected:
+                rejected.append(file_id)
+                rig.backend.faults.put_403_once = True
+            return original(file_id, data, content_type, content_length)
+
+        monkeypatch.setattr(rig.backend, "storage_put", put)
+        out = rig.run_one()
+        assert out.status == STATUS_DONE and out.n_notes == len(HITS)
+        assert [(f["role"], f.get("contentType")) for f in sent] == [
+            ("DRUM_STEM", None),
+            ("ACCOMPANIMENT", "audio/ogg"),
+            ("ACCOMPANIMENT", "audio/ogg"),
+        ]
+        assert sent[2]["fileId"] == rejected[0]
+        sep = rig.backend.jobs[job_id].separation_result
+        assert sep["drumStem"]["contentType"] == "audio/flac"
+        assert sep["accompaniment"]["contentType"] == "audio/ogg"
+        assert sep["durationMs"] == 2200
+        be_out = tmp_path / "be_out" / f"job-{job_id}"
+        assert (be_out / "accompaniment.ogg").is_file() and (be_out / "drums.flac").is_file()
+
+
+@pytest.mark.parametrize(
+    "role, content_type", [("DRUM_STEM", "audio/ogg"), ("ACCOMPANIMENT", "audio/mpeg")]
+)
+def test_BE_대역은_역할에_맞지_않는_형식을_거절한다(tmp_path: Path, role: str, content_type: str):
+    with Rig(tmp_path) as rig:
+        rig.backend.enqueue(_song(tmp_path))
+        a = rig.api.claim("c-1")
+        with pytest.raises(ApiError):
+            rig.api.file_access(
+                a.job_id,
+                a.attempt_id,
+                [{"role": role, "sizeBytes": 10, "contentType": content_type}],
+            )
 
 
 def test_진행률은_줄지_않고_heartbeat가_모델_실행_중에도_온다(

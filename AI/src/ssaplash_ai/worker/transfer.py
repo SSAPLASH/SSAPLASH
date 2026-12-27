@@ -20,6 +20,8 @@ logger = logging.getLogger("ssaplash_ai.worker.transfer")
 
 CHUNK_BYTES = 1024 * 1024
 FLAC_CONTENT_TYPE = "audio/flac"
+OGG_CONTENT_TYPE = "audio/ogg"
+OUTPUT_CONTENT_TYPES = {".flac": FLAC_CONTENT_TYPE, ".ogg": OGG_CONTENT_TYPE}
 
 
 class TransferError(Exception):
@@ -54,6 +56,14 @@ class IntegrityError(Exception):
             f"입력 파일 크기 또는 해시가 배정과 다름: 크기 {actual_size} (배정 {expected_size}), "
             f"sha256 {self.actual_sha256[:12]}… (배정 {self.expected_sha256[:12]}…)"
         )
+
+
+def content_type_of(path: str | Path) -> str:
+    """분리 출력 파일의 Content-Type. BE 계약에 없는 확장자면 ValueError."""
+    suffix = Path(path).suffix.lower()
+    if suffix not in OUTPUT_CONTENT_TYPES:
+        raise ValueError(f"BE 계약에 없는 출력 형식: {suffix!r}")
+    return OUTPUT_CONTENT_TYPES[suffix]
 
 
 def sha256_of(path: str | Path) -> str:

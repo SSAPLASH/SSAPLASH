@@ -33,8 +33,9 @@ logger = logging.getLogger("ssaplash_ai.worker.loop")
 EXIT_OK = 0
 EXIT_CONFIG = 1
 EXIT_AUTH = 2
-# BE 계약: 분리 출력은 flac 16비트 44,100Hz
+# BE 계약: 드럼 트랙은 flac 16비트 44,100Hz, 반주는 flac 또는 Ogg Opus
 REQUIRED_OUTPUT_FORMAT = "flac"
+ALLOWED_ACCOMPANIMENT_FORMATS = ("flac", "opus")
 REQUIRED_SAMPLE_RATE = 44100
 
 
@@ -79,6 +80,11 @@ class WorkerLoop:
             raise ValueError(
                 f"BE 계약상 분리 출력 형식은 {REQUIRED_OUTPUT_FORMAT}: {sep_config.output.format}"
             )
+        if sep_config.output.accompaniment_format not in ALLOWED_ACCOMPANIMENT_FORMATS:
+            raise ValueError(
+                f"BE 계약상 반주 형식은 {ALLOWED_ACCOMPANIMENT_FORMATS} 중 하나: "
+                f"{sep_config.output.accompaniment_format}"
+            )
         if sep_config.output.sample_rate != REQUIRED_SAMPLE_RATE:
             raise ValueError(
                 f"BE 계약상 분리 출력 샘플레이트는 {REQUIRED_SAMPLE_RATE}: {sep_config.output.sample_rate}"
@@ -86,6 +92,7 @@ class WorkerLoop:
         separation = SeparationModule(sep_config)
         transcription = TranscriptionModule(tr_config)
         logger.info("장치: 분리 %s, 채보 %s", separation.device, transcription.device)
+        logger.info("반주 형식: %s", sep_config.output.accompaniment_format)
         # 서버에서 어느 채보 모델이 도는지 헷갈리지 않게 고른 이름과 yaml 경로를 남김
         logger.info(
             "채보 모델 선택: %s (%s)",

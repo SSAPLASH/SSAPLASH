@@ -1,7 +1,7 @@
 """작업 실행기.
 
 JobRunner.run(배정)이 작업 하나를 끝까지 처리함.
-SEPARATING: 원곡 내려받기 → 음악 여부 검사(켜져 있을 때) → 분리 모듈 → flac 두 개 올리기 → 분리 결과 제출
+SEPARATING: 원곡 내려받기 → 음악 여부 검사(켜져 있을 때) → 분리 모듈 → 드럼 트랙·반주 올리기 → 분리 결과 제출
   → 같은 claim 재조회 → TRANSCRIBING
 TRANSCRIBING: 드럼 트랙 준비(로컬 파일 sha256이 같으면 그대로, 아니면 내려받기) → 채보 모듈 → 채보 결과 제출
 
@@ -54,6 +54,7 @@ from ssaplash_ai.worker.transfer import (
     FLAC_CONTENT_TYPE,
     IntegrityError,
     TransferError,
+    content_type_of,
     download,
     sha256_of,
     upload,
@@ -312,15 +313,13 @@ class JobRunner:
     def _upload_outputs(
         self, a: Assignment, out: SeparationOutput, sizes: dict[str, int]
     ) -> dict[str, FileGrant]:
-        requested = [
-            {"role": ROLE_DRUM_STEM, "sizeBytes": sizes[ROLE_DRUM_STEM]},
-            {"role": ROLE_ACCOMPANIMENT, "sizeBytes": sizes[ROLE_ACCOMPANIMENT]},
-        ]
+        paths = {ROLE_DRUM_STEM: out.drum_stem_path, ROLE_ACCOMPANIMENT: out.accompaniment_path}
+        types = {role: content_type_of(path) for role, path in paths.items()}
+        requested = [_put_request(role, sizes[role], types[role]) for role in paths]
         grants = {g.role: g for g in self.api.file_access(a.job_id, a.attempt_id, requested)}
         for role in (ROLE_DRUM_STEM, ROLE_ACCOMPANIMENT):
             if role not in grants or grants[role].method != "PUT":
                 raise JobAbandoned(f"file-access 응답에 {role} PUT URL이 없음")
-        paths = {ROLE_DRUM_STEM: out.drum_stem_path, ROLE_ACCOMPANIMENT: out.accompaniment_path}
         for role, path in paths.items():
             for attempt in range(URL_RETRIES):
                 grant = grants[role]
@@ -329,7 +328,7 @@ class JobRunner:
                         self.session,
                         grant.url,
                         path,
-                        content_type=FLAC_CONTENT_TYPE,
+                        content_type=types[role],
                         timeout_sec=self.settings.upload_timeout_sec,
                     )
                     break
@@ -340,11 +339,11 @@ class JobRunner:
                         "%s 올리기 실패(%s), 다시 시도 %d/%d", role, e, attempt + 2, URL_RETRIES
                     )
                     if e.needs_new_url:
-                        # 같은 role·fileId·sizeBytes로 URL 재발급. 모델은 다시 돌리지 않음
+                        # 같은 role·fileId·sizeBytes·contentType으로 URL 재발급. 모델은 다시 돌리지 않음
                         reissued = self.api.file_access(
                             a.job_id,
                             a.attempt_id,
-                            [{"role": role, "fileId": grant.file_id, "sizeBytes": sizes[role]}],
+                            [_put_request(role, sizes[role], types[role], grant.file_id)],
                         )
                         if not reissued:
                             raise JobAbandoned(f"{role} URL 재발급 응답이 비어 있음") from e
@@ -506,10 +505,16 @@ def build_separation_result(
     """SeparationOutput → BE SeparationResult. 메모리는 MiB → MB."""
     return {
         "drumStem": _manifest(
-            grants[ROLE_DRUM_STEM], sizes[ROLE_DRUM_STEM], hashes[ROLE_DRUM_STEM]
+            grants[ROLE_DRUM_STEM],
+            sizes[ROLE_DRUM_STEM],
+            hashes[ROLE_DRUM_STEM],
+            content_type_of(out.drum_stem_path),
         ),
         "accompaniment": _manifest(
-            grants[ROLE_ACCOMPANIMENT], sizes[ROLE_ACCOMPANIMENT], hashes[ROLE_ACCOMPANIMENT]
+            grants[ROLE_ACCOMPANIMENT],
+            sizes[ROLE_ACCOMPANIMENT],
+            hashes[ROLE_ACCOMPANIMENT],
+            content_type_of(out.accompaniment_path),
         ),
         "durationMs": int(duration_ms),
         "audioTimeOrigin": out.audio_time_origin,
@@ -528,10 +533,20 @@ def mib_to_mb(value: float | None) -> float | None:
     return None if value is None else round(float(value) * MIB_TO_MB, 1)
 
 
-def _manifest(grant: FileGrant, size: int, sha256: str) -> dict:
+def _put_request(role: str, size: int, content_type: str, file_id: str | None = None) -> dict:
+    """file-access PUT 항목. flac은 BE 기본값이라 contentType을 빼서 옛 BE에도 같은 요청이 감."""
+    item: dict = {"role": role, "sizeBytes": size}
+    if file_id is not None:
+        item["fileId"] = file_id
+    if content_type != FLAC_CONTENT_TYPE:
+        item["contentType"] = content_type
+    return item
+
+
+def _manifest(grant: FileGrant, size: int, sha256: str, content_type: str) -> dict:
     return {
         "fileId": grant.file_id,
-        "contentType": FLAC_CONTENT_TYPE,
+        "contentType": content_type,
         "sizeBytes": int(size),
         "sha256": sha256.lower(),
     }
