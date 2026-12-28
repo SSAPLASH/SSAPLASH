@@ -36,7 +36,7 @@ class S3WorkerStoreTest {
         assertEquals(WorkerError.UNAVAILABLE, assertThrows(BusinessException.class,
                 () -> store.delete(WorkerStore.Bucket.ACCOMPANIMENT, "accompaniment/1.flac")).getErrorCode());
         verify(backing, never()).deleteObject(any(java.util.function.Consumer.class));
-        var file = new WorkerStore.Verified(Path.of("not-read.flac"), 1, "a".repeat(64), 1);
+        var file = new WorkerStore.Verified(Path.of("not-read.flac"),WorkerStore.Format.FLAC, 1, "a".repeat(64), 1);
         assertEquals(WorkerError.UNAVAILABLE, assertThrows(BusinessException.class,
                 () -> store.promote(file, WorkerStore.Bucket.ACCOMPANIMENT, "accompaniment/1.flac")).getErrorCode());
         verify(backing, never()).putObject(any(PutObjectRequest.class), any(software.amazon.awssdk.core.sync.RequestBody.class));
@@ -97,19 +97,19 @@ class S3WorkerStoreTest {
     }
     @Test void validatesManifestAndSeparatesStorageErrors() {
         when(audio.getObject(any(GetObjectRequest.class))).thenThrow(S3Exception.builder().statusCode(404).build());
-        assertEquals(WorkerError.RESULT_INVALID, assertThrows(BusinessException.class, () -> store.inspectFlac("staging", bytes.length, hash, 1000)).getErrorCode());
+        assertEquals(WorkerError.RESULT_INVALID, assertThrows(BusinessException.class, () -> store.inspect("staging", WorkerStore.Format.FLAC, bytes.length, hash, 1000)).getErrorCode());
         when(audio.getObject(any(GetObjectRequest.class))).thenReturn(object(bytes, "audio/wav"));
-        assertEquals(WorkerError.RESULT_INVALID, assertThrows(BusinessException.class, () -> store.inspectFlac("staging", bytes.length, hash, 1000)).getErrorCode());
+        assertEquals(WorkerError.RESULT_INVALID, assertThrows(BusinessException.class, () -> store.inspect("staging", WorkerStore.Format.FLAC, bytes.length, hash, 1000)).getErrorCode());
         when(audio.getObject(any(GetObjectRequest.class))).thenReturn(object(bytes, "audio/flac"));
-        assertEquals(WorkerError.RESULT_INVALID, assertThrows(BusinessException.class, () -> store.inspectFlac("staging", bytes.length, "0".repeat(64), 1000)).getErrorCode());
-        assertEquals(WorkerError.RESULT_INVALID, assertThrows(BusinessException.class, () -> store.inspectFlac("staging", S3WorkerStore.MAX_BYTES + 1, hash, 1000)).getErrorCode());
+        assertEquals(WorkerError.RESULT_INVALID, assertThrows(BusinessException.class, () -> store.inspect("staging", WorkerStore.Format.FLAC, bytes.length, "0".repeat(64), 1000)).getErrorCode());
+        assertEquals(WorkerError.RESULT_INVALID, assertThrows(BusinessException.class, () -> store.inspect("staging", WorkerStore.Format.FLAC, S3WorkerStore.MAX_BYTES + 1, hash, 1000)).getErrorCode());
         when(audio.getObject(any(GetObjectRequest.class))).thenThrow(S3Exception.builder().statusCode(503).build());
-        assertEquals(WorkerError.UNAVAILABLE, assertThrows(BusinessException.class, () -> store.inspectFlac("staging", bytes.length, hash, 1000)).getErrorCode());
+        assertEquals(WorkerError.UNAVAILABLE, assertThrows(BusinessException.class, () -> store.inspect("staging", WorkerStore.Format.FLAC, bytes.length, hash, 1000)).getErrorCode());
     }
     @Test void promotionUsesConditionalPutAndReadsBack() throws Exception {
         Path tmp = Files.createTempFile("worker-test", ".flac");
         try {
-            Files.write(tmp, bytes); var file = new WorkerStore.Verified(tmp, bytes.length, hash, 1000);
+            Files.write(tmp, bytes); var file = new WorkerStore.Verified(tmp,WorkerStore.Format.FLAC, bytes.length, hash, 1000);
             when(backing.putObject(any(PutObjectRequest.class), any(software.amazon.awssdk.core.sync.RequestBody.class))).thenReturn(PutObjectResponse.builder().build());
             when(backing.getObject(any(GetObjectRequest.class))).thenReturn(object(bytes, "audio/flac"));
             store.promote(file, WorkerStore.Bucket.ACCOMPANIMENT, "accompaniment/1.flac");
@@ -133,15 +133,15 @@ class S3WorkerStoreTest {
                         software.amazon.awssdk.auth.credentials.AwsBasicCredentials.create("fixture-access", "fixture-secret")))
                 .serviceConfiguration(software.amazon.awssdk.services.s3.S3Configuration.builder().pathStyleAccessEnabled(true).checksumValidationEnabled(false).build()).build()) {
             var actual = new S3WorkerStore(audio, realSigner, "audio", backing, realSigner, "backing", Duration.ofMinutes(10), "ffprobe", JsonMapper.builder().build());
-            String query=java.net.URLDecoder.decode(actual.signPut("staging", 8903).url(), java.nio.charset.StandardCharsets.UTF_8);
+            String query=java.net.URLDecoder.decode(actual.signPut("staging", WorkerStore.Format.FLAC, 8903).url(), java.nio.charset.StandardCharsets.UTF_8);
             assertTrue(query.contains("X-Amz-SignedHeaders=content-length;content-type;host"), query.replaceAll("X-Amz-Signature=[^&]+", "X-Amz-Signature=redacted"));
         }
     }
     @Test void realProbeChecksFlacAndDuration() {
         when(audio.getObject(any(GetObjectRequest.class))).thenReturn(object(bytes, "audio/flac"));
-        try (var file = store.inspectFlac("staging", bytes.length, hash, 1000)) { assertEquals(hash, file.sha256()); }
+        try (var file = store.inspect("staging", WorkerStore.Format.FLAC, bytes.length, hash, 1000)) { assertEquals(hash, file.sha256()); }
         when(audio.getObject(any(GetObjectRequest.class))).thenReturn(object(bytes, "audio/flac"));
-        assertEquals(WorkerError.RESULT_INVALID, assertThrows(BusinessException.class, () -> store.inspectFlac("staging", bytes.length, hash, 999)).getErrorCode());
+        assertEquals(WorkerError.RESULT_INVALID, assertThrows(BusinessException.class, () -> store.inspect("staging", WorkerStore.Format.FLAC, bytes.length, hash, 999)).getErrorCode());
     }
 
     @Test void exactDurationUsesRealFlacFilesAndStrictMilliseconds() throws Exception {
@@ -153,12 +153,64 @@ class S3WorkerStoreTest {
             }
             String sha=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(audioBytes));
             when(audio.getObject(any(GetObjectRequest.class))).thenAnswer(i -> object(audioBytes, "audio/flac"));
-            try (var verified=store.inspectFlac("staging",audioBytes.length,sha,duration)) {
+            try (var verified=store.inspect("staging", WorkerStore.Format.FLAC,audioBytes.length,sha,duration)) {
                 assertEquals(duration,verified.durationMs());
             }
             assertEquals(WorkerError.RESULT_INVALID, assertThrows(BusinessException.class,
-                    () -> store.inspectFlac("staging",audioBytes.length,sha,duration+1)).getErrorCode());
+                    () -> store.inspect("staging", WorkerStore.Format.FLAC,audioBytes.length,sha,duration+1)).getErrorCode());
         }
+    }
+
+    byte[] resource(String name) throws Exception {
+        try (var in=getClass().getResourceAsStream("/worker/"+name)) { return in.readAllBytes(); }
+    }
+    WorkerStore.Verified inspectOpus(byte[] data, int duration) throws Exception {
+        when(audio.getObject(any(GetObjectRequest.class))).thenAnswer(i -> object(data, "audio/ogg"));
+        String sha=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
+        return store.inspect("staging", WorkerStore.Format.OPUS,data.length,sha,duration);
+    }
+    // 1초 음원에 pre-skip 6.5ms가 붙은 파일. ffprobe가 pre-skip을 빼든 넣든 같은 결과가 나오는 경계를 쓴다.
+    @Test void realProbeAcceptsOpusWithinToleranceOnly() throws Exception {
+        byte[] opus=resource("one-second-opus.ogg");
+        for (int duration : new int[] {1000,907,1100}) {
+            try (var file=inspectOpus(opus,duration)) {
+                assertEquals(WorkerStore.Format.OPUS,file.format());
+                assertEquals(duration,file.durationMs());
+            }
+        }
+        for (int duration : new int[] {899,1107})
+            assertEquals(WorkerError.RESULT_INVALID, assertThrows(BusinessException.class, () -> inspectOpus(opus,duration)).getErrorCode());
+    }
+    @Test void oggUploadMustReallyBeStereoOpus() throws Exception {
+        for (String name : new String[] {"one-second.flac","one-second-vorbis.ogg","mono-opus.ogg"}) {
+            byte[] data=resource(name);
+            assertEquals(WorkerError.RESULT_INVALID, assertThrows(BusinessException.class, () -> inspectOpus(data,1000), name).getErrorCode());
+        }
+        // 형식 선언과 저장소의 Content-Type이 다르거나, FLAC으로 선언한 Opus도 거절한다.
+        byte[] opus=resource("one-second-opus.ogg");
+        String sha=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(opus));
+        for (String mime : new String[] {"audio/ogg","audio/flac"}) {
+            when(audio.getObject(any(GetObjectRequest.class))).thenAnswer(i -> object(opus, mime));
+            assertEquals(WorkerError.RESULT_INVALID, assertThrows(BusinessException.class,
+                    () -> store.inspect("staging", WorkerStore.Format.FLAC,opus.length,sha,1000)).getErrorCode());
+        }
+        when(audio.getObject(any(GetObjectRequest.class))).thenAnswer(i -> object(opus, "audio/flac"));
+        assertEquals(WorkerError.RESULT_INVALID, assertThrows(BusinessException.class,
+                () -> store.inspect("staging", WorkerStore.Format.OPUS,opus.length,sha,1000)).getErrorCode());
+    }
+    @Test void opusPromotionKeepsOggContentType() throws Exception {
+        Path tmp = Files.createTempFile("worker-test", ".ogg");
+        try {
+            Files.write(tmp, bytes); var file = new WorkerStore.Verified(tmp, WorkerStore.Format.OPUS, bytes.length, hash, 1000);
+            when(backing.putObject(any(PutObjectRequest.class), any(software.amazon.awssdk.core.sync.RequestBody.class))).thenReturn(PutObjectResponse.builder().build());
+            when(backing.getObject(any(GetObjectRequest.class))).thenReturn(object(bytes, "audio/ogg"));
+            store.promote(file, WorkerStore.Bucket.ACCOMPANIMENT, "accompaniment/1.ogg");
+            var req = org.mockito.ArgumentCaptor.forClass(PutObjectRequest.class);
+            verify(backing).putObject(req.capture(), any(software.amazon.awssdk.core.sync.RequestBody.class));
+            assertEquals("audio/ogg", req.getValue().contentType());
+            when(backing.getObject(any(GetObjectRequest.class))).thenReturn(object(bytes, "audio/flac"));
+            assertEquals(WorkerError.UNAVAILABLE, assertThrows(BusinessException.class, () -> store.promote(file, WorkerStore.Bucket.ACCOMPANIMENT, "accompaniment/1.ogg")).getErrorCode());
+        } finally { Files.deleteIfExists(tmp); }
     }
 
     @Test void missingProbeIsUnavailableRatherThanInvalidResult() {
@@ -166,6 +218,6 @@ class S3WorkerStoreTest {
         String missing=Path.of(System.getProperty("java.io.tmpdir"), "missing-ffprobe-"+java.util.UUID.randomUUID()).toString();
         var unavailable=new S3WorkerStore(audio, signer, "audio", backing, signer, "backing", Duration.ofMinutes(10), missing, JsonMapper.builder().build());
         assertEquals(WorkerError.UNAVAILABLE, assertThrows(BusinessException.class,
-                () -> unavailable.inspectFlac("staging",bytes.length,hash,1000)).getErrorCode());
+                () -> unavailable.inspect("staging", WorkerStore.Format.FLAC,bytes.length,hash,1000)).getErrorCode());
     }
 }

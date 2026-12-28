@@ -51,7 +51,7 @@ class WorkerStorageWireTest {
         String endpoint="http://127.0.0.1:"+server.getAddress().getPort();
         try (var store=workerStore(true,endpoint,endpoint,"us-east-1","audio","access","secret",true,
                 true,endpoint,endpoint,"us-east-1","backing","sheet","access","secret","access","secret","ffprobe",Duration.ofMinutes(10),JsonMapper.builder().build())) {
-            var verified=new WorkerStore.Verified(file,content.length,hash,1000);
+            var verified=new WorkerStore.Verified(file,WorkerStore.Format.FLAC,content.length,hash,1000);
             store.promote(verified,WorkerStore.Bucket.ACCOMPANIMENT,"accompaniment/test.flac");
             assertThat(received.get()).containsExactly(content);
             assertThat(encoding.get()).isNull();
@@ -99,7 +99,7 @@ class WorkerStorageWireTest {
                         .satisfies(e -> assertThat(((com.ssafy.airdrum.global.error.BusinessException)e).getErrorCode()).isEqualTo(WorkerError.UNAVAILABLE));
                 assertThatThrownBy(() -> store.delete(WorkerStore.Bucket.ACCOMPANIMENT,"accompaniment/test.flac"))
                         .isInstanceOf(com.ssafy.airdrum.global.error.BusinessException.class);
-                var file=new WorkerStore.Verified(java.nio.file.Path.of("not-read.flac"),1,"a".repeat(64),1);
+                var file=new WorkerStore.Verified(java.nio.file.Path.of("not-read.flac"),WorkerStore.Format.FLAC,1,"a".repeat(64),1);
                 assertThatThrownBy(() -> store.promote(file,WorkerStore.Bucket.ACCOMPANIMENT,"accompaniment/test.flac"))
                         .isInstanceOf(com.ssafy.airdrum.global.error.BusinessException.class);
                 assertThat(requests).containsExactly("GET /backing?versioning", "GET /backing?versioning", "GET /backing?versioning");
