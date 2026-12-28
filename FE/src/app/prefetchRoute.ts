@@ -9,23 +9,19 @@ import { useShellStore } from '@/store/shellStore';
 import { useRecordingStore } from '@/runtime/recordingStore';
 import { useSongs } from '@/store/songStore';
 import { queryClient } from '@/runtime/queryClient';
+import { networkAllowsPrefetch } from '@/config/prefetch';
 import { loadRoute, type RouteKey } from './routeModules';
-
-type NetworkInfo = { saveData?: boolean; effectiveType?: string };
 
 function isPlaying(): boolean {
   return useShellStore.getState().immersive || useRecordingStore.getState().phase !== 'idle' || useLive.getState().metronome.playing;
 }
 
-/** 미리 받아도 되는지. `connection`이 없는 브라우저(Safari·Firefox)는 허용한다 */
+/** 미리 받아도 되는지 */
 export function canPrefetch(): boolean {
   if (useAuth.getState().status !== 'authenticated') return false;
   // 연주 중: 연주 화면(전체 화면)·녹음 중·메트로놈 재생 중
   if (isPlaying()) return false;
-  const conn = (typeof navigator !== 'undefined' ? (navigator as Navigator & { connection?: NetworkInfo }).connection : undefined) ?? undefined;
-  if (conn?.saveData) return false;
-  if (conn?.effectiveType === 'slow-2g' || conn?.effectiveType === '2g') return false;
-  return true;
+  return networkAllowsPrefetch();
 }
 
 const ROUTE_OF: Record<string, RouteKey> = {

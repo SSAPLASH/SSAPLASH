@@ -57,6 +57,8 @@ import { Segmented } from '@/components/ui/form/Segmented';
 import { Toast } from '@/components/ui/feedback/Toast';
 import { SongTable } from './SongTable';
 import { SongDetailPane } from './SongDetailPane';
+import { useAccompanimentPrefetch } from './useAccompanimentPrefetch';
+import { ACCOMPANIMENT_OVERRIDE } from '@/config/accompaniment';
 import { LessonCourse } from '@/features/play/components/picker/lesson/LessonCourse';
 import { GuideFold } from '@/features/play/components/picker/guide/GuideFold';
 import './song-picker.css';
@@ -150,6 +152,8 @@ type DetailState = { status: 'loading' } | { status: 'error'; message: string } 
 
 export function SongPicker({ onStart, mode, starting, progress, onSkipAccompaniment }: Props) {
   const source = useSongs((s) => s.source);
+  /** 악보 연습의 반주 켬·끔. 꺼 두었으면 미리 받지 않는다 */
+  const sheetAccompaniment = useSettings((s) => s.accompaniment);
   const selectSong = useSongs((s) => s.selectSong);
   const presets = useSettings((s) => s.presets);
   const activePresetId = useSettings((s) => s.activePresetId);
@@ -334,6 +338,10 @@ export function SongPicker({ onStart, mode, starting, progress, onSkipAccompanim
       ? (songs.find((s) => s.id === manual.id) ?? manual)
       : (deepTarget ?? songs.find((s) => !isLocked(tab, s)) ?? null);
   const selectedId = selectedSong?.id ?? null;
+  // 반주 미리 받기. 직접 고르거나 주소로 고른 곡만 — 자동으로 선택된 첫 곡은 들어올 때마다 받게 되므로 뺀다
+  const chosen = selectedSong !== null && (manual !== null || deepTarget !== undefined);
+  const wantsPrefetch = chosen && source === 'api' && !ACCOMPANIMENT_OVERRIDE && tab !== 'LESSONS' && selectedSong.accompanimentStatus === 'READY';
+  useAccompanimentPrefetch(wantsPrefetch && (mode === 'play' || sheetAccompaniment) ? selectedId : null);
   // 추천 채보로 갈 카드: AI 추천곡 탭에서 고른 곡(아직 고르지 않았으면 그 탭에서 자동 선택된 첫 곡)
   const aiCard =
     selectedId !== null && recoEntry.status === 'ready' && (aiPickedId === selectedId || (manual === null && isAi))
