@@ -32,6 +32,11 @@ class WorkerPayloadTest {
         String uuid="123e4567-e89b-12d3-a456-426614174000";
         assertThatCode(()->policy.accompaniment(42,"accompaniment/42.flac")).doesNotThrowAnyException();
         assertThatCode(()->policy.accompaniment(42,"accompaniment/42/"+uuid+"/"+uuid+".flac")).doesNotThrowAnyException();
+        assertThatCode(()->policy.accompaniment(42,"accompaniment/42/"+uuid+"/"+uuid+".ogg")).doesNotThrowAnyException();
+        assertThatThrownBy(()->policy.accompaniment(43,"accompaniment/42/"+uuid+"/"+uuid+".ogg"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(()->policy.accompaniment(42,"accompaniment/42/"+uuid+"/"+uuid+".opus"))
+                .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(()->policy.accompaniment(43,"accompaniment/42/"+uuid+"/"+uuid+".flac"))
                 .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(()->policy.accompaniment(42,"accompaniment/42/../../other.flac"))

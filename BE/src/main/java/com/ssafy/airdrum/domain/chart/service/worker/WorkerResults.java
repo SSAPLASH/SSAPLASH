@@ -34,7 +34,7 @@ public class WorkerResults {
     }
     record Envelope(long jobId,UUID attemptId,UUID resultId,String payloadHash,JsonNode result) {}
     public record Receipt(UUID resultId,boolean accepted,String jobStatus,long revision,List<Long> chartVersionIds) {}
-    record Manifest(UUID id,long size,String hash,String key) {}
+    record Manifest(UUID id,WorkerStore.Format format,long size,String hash,String key) {}
     record Prepared(WorkerQueue.Lock lock, Manifest drum, Manifest accompaniment) {}
     private BusinessException invalid() { return new BusinessException(WorkerError.RESULT_INVALID); }
     private void require(boolean condition) { if(!condition) throw invalid(); }
@@ -82,14 +82,16 @@ public class WorkerResults {
         });
     }
     private Manifest manifest(Envelope e,JsonNode n,String role) {
-        require(n.isObject() && n.path("fileId").isString() && n.path("contentType").isString() && n.path("contentType").asString().equals("audio/flac")
+        require(n.isObject() && n.path("fileId").isString() && n.path("contentType").isString()
                 && n.path("sizeBytes").isIntegralNumber() && n.path("sizeBytes").canConvertToLong() && n.path("sizeBytes").asLong()>0
                 && n.path("sizeBytes").asLong()<=128L*1024*1024 && n.path("sha256").isString() && n.path("sha256").asString().matches("[0-9a-f]{64}"));
+        var format=WorkerStore.Format.of(n.path("contentType").asString()).orElseThrow(this::invalid);
+        require(format==WorkerStore.Format.FLAC || role.equals("STAGING_ACCOMPANIMENT"));
         UUID id; try { id=UUID.fromString(n.path("fileId").asString()); } catch(Exception x) { throw invalid(); }
-        var keys=db.query("SELECT object_key FROM chart_worker_files WHERE id=? AND job_id=? AND attempt_id=? AND role=? AND size_bytes=?",
-                (r,i)->r.getString(1),id,e.jobId(),e.attemptId(),role,n.path("sizeBytes").asLong());
+        var keys=db.query("SELECT object_key FROM chart_worker_files WHERE id=? AND job_id=? AND attempt_id=? AND role=? AND content_type=? AND size_bytes=?",
+                (r,i)->r.getString(1),id,e.jobId(),e.attemptId(),role,format.contentType(),n.path("sizeBytes").asLong());
         require(keys.size()==1);
-        return new Manifest(id,n.path("sizeBytes").asLong(),n.path("sha256").asString(),keys.getFirst());
+        return new Manifest(id,format,n.path("sizeBytes").asLong(),n.path("sha256").asString(),keys.getFirst());
     }
     private static boolean nonnegative(JsonNode n) { return n.isNumber() && Double.isFinite(n.doubleValue()) && n.doubleValue()>=0; }
     private void separationMetadata(JsonNode n,int duration) {
@@ -133,15 +135,15 @@ public class WorkerResults {
             });
         } catch(BusinessException x) { if(x.getErrorCode()==WorkerError.RESULT_INVALID) failValid(e,worker,"SEPARATING"); throw x; }
         String drumKey="drum-stem/"+job+"/"+e.attemptId()+"/"+e.resultId()+".flac";
-        String accompanimentKey="accompaniment/"+prep.lock().songId()+"/"+e.attemptId()+"/"+e.resultId()+".flac";
+        String accompanimentKey="accompaniment/"+prep.lock().songId()+"/"+e.attemptId()+"/"+e.resultId()+prep.accompaniment().format().extension();
         // 복사 전에 정리 대상을 영속화한다. 참조가 없는 객체만 별도 정리 워커가 삭제한다.
         tx.executeWithoutResult(s -> {
             var l=queue.valid(job,e.attemptId(),worker,"SEPARATING");
             db.update("INSERT INTO file_cleanup_tasks(object_key,file_role,user_id,job_id,attempt_id,next_attempt_at) VALUES(?,'DRUM_STEM',?,?,?,clock_timestamp()+interval '5 minutes'),(?,'ACCOMPANIMENT',?,?,?,clock_timestamp()+interval '5 minutes') ON CONFLICT(object_key) DO NOTHING",
                     drumKey,l.userId(),job,e.attemptId(),accompanimentKey,l.userId(),job,e.attemptId());
         });
-        try (var drum=store.inspectFlac(prep.drum().key(),prep.drum().size(),prep.drum().hash(),prep.lock().durationMs());
-             var backing=store.inspectFlac(prep.accompaniment().key(),prep.accompaniment().size(),prep.accompaniment().hash(),prep.lock().durationMs())) {
+        try (var drum=store.inspect(prep.drum().key(),prep.drum().format(),prep.drum().size(),prep.drum().hash(),prep.lock().durationMs());
+             var backing=store.inspect(prep.accompaniment().key(),prep.accompaniment().format(),prep.accompaniment().size(),prep.accompaniment().hash(),prep.lock().durationMs())) {
             store.promote(drum,WorkerStore.Bucket.AUDIO,drumKey);
             store.promote(backing,WorkerStore.Bucket.ACCOMPANIMENT,accompanimentKey);
         } catch(BusinessException x) { if(x.getErrorCode()==WorkerError.RESULT_INVALID) failValid(e,worker,"SEPARATING"); throw x; }
