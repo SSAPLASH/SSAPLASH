@@ -1057,6 +1057,28 @@ GRANT USAGE, SELECT ON SEQUENCE midi_accompaniment_jobs_id_seq, file_cleanup_tas
 
 운영 재합성은 실행 이미지를 같은 설정으로 띄워 `--resynthesize songId [songId ...]`를 실행하면 dry-run이고, `--resynthesize --apply songId [songId ...]`에서만 지정한 곡을 큐에 넣는다. 원본 무결성·회원·곡·드럼 외 노트와 활성 작업을 확인한다. 사용자는 `POST /api/v1/songs/{songId}/accompaniment/retry`로 본인 MIDI 반주의 최종 실패를 재시도할 수 있다. 본문 없이 Bearer 인증을 사용하며 등록 성공은 빈 202다. 키가 없고 최신 합성 작업이 FAILED이며 ACCEPTED 원본·최신 HARD timing·드럼 외 노트가 있어야 한다. 큐 등록 뒤 목록·상세의 `accompanimentStatus`를 확인한다. 타인·삭제 곡은 404 `SONG_NOT_FOUND`, 대상이 아니거나 중복 요청이면 409 `MIDI_RETRY_UNAVAILABLE`, 저장소 장애는 503 `MIDI_STORAGE_UNAVAILABLE`이다. 기존 반주 교체와 AUDIO 재시도는 지원하지 않는다.
 
+#### 기존 반주를 Opus로 변환 (422번 배포 뒤)
+
+이미 저장된 FLAC 반주를 Ogg Opus(48kHz·스테레오·160kbps)로 바꾸는 운영자용 일회성 명령이다. `midi-worker` 이미지를 같은 설정으로 띄워 실행하며, API 컨테이너 안에서 돌리지 않는다. 기본은 대상만 출력하는 dry-run이다. 422번(Opus 반주 허용)이 배포된 뒤에만 `--apply`를 쓴다. 이전 BE는 `.ogg` 키를 거절해 그 곡의 반주를 열지 못한다.
+
+```sh
+# Infra 폴더에서 실행. 대상 확인 → 1곡 → 전체 순서로 진행한다.
+docker compose --profile midi-worker run --rm midi-worker --convert-accompaniment
+docker compose --profile midi-worker run --rm midi-worker --convert-accompaniment --apply --limit 1
+docker compose --profile midi-worker run --rm midi-worker --convert-accompaniment --apply
+```
+
+- 대상은 상태가 `READY`이고 반주 키가 `.flac`으로 끝나는 곡이다. AUDIO·MIDI·BUILTIN을 모두 포함한다. `--song-id ID`(여러 번 가능)와 `--limit N`으로 줄일 수 있다.
+- 한 곡씩 FLAC을 받아 변환하고, 형식과 길이(원본 파일과 ±100ms)를 확인한 뒤 새 UUID 키로 저장한다. 변환 중 반주가 바뀌거나 곡이 삭제되면 `SKIPPED`로 남기고 새 파일을 정리한다. 오류가 난 곡은 기존 반주를 그대로 쓴다.
+- 이미 바꾼 곡은 대상에서 빠지므로 중간에 멈춰도 같은 명령을 다시 실행하면 된다. 실패한 곡이 있으면 종료 코드는 1, 인자가 잘못되면 2다.
+- 옛 FLAC은 14일 뒤 정리 작업이 지운다. 곡을 삭제하거나 회원이 탈퇴하면 14일을 기다리지 않는다. 원본 음원은 분리 뒤 지워지므로 FLAC이 지워지면 무손실 반주는 복구할 수 없다.
+- 출력의 `옛 키 -> 새 키`를 보관해 두면 14일 안에 다음 SQL로 되돌릴 수 있다. 되돌린 곡의 FLAC은 정리 작업이 지우지 않는다.
+
+```sql
+UPDATE songs SET accompaniment_key='옛 키', updated_at=clock_timestamp()
+WHERE id=곡ID AND accompaniment_key='새 키' AND deleted_at IS NULL;
+```
+
 워커 이미지는 Ubuntu Jammy의 [FluidSynth 2.2.5-1](https://packages.ubuntu.com/jammy/fluidsynth), [FluidR3 GM 3.1-5.3](https://packages.ubuntu.com/source/jammy/fluid-soundfont), [FFmpeg 7:4.4.2-0ubuntu0.22.04.1](https://packages.ubuntu.com/jammy-updates/ffmpeg)을 사용하며 SoundFont SHA-256 `74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0`를 빌드·시작 시 확인한다. FluidSynth는 LGPL, FluidR3 GM은 MIT이며 이미지에 패키지 저작권 고지가 포함된다. 로컬 2.4.6 실측을 운영 2.2.5의 성능 보장으로 해석하지 않는다.
 
 CI 렌더 검사는 일반 사용자로 Ubuntu 패키지를 작업 디렉터리에 검증·추출해 FluidSynth 2.2.5를 실행한다. FFmpeg·ffprobe는 기존 SHA-256 고정 준비 스크립트의 8.1.3을 사용하므로 워커 이미지의 FFmpeg 4.4.2 실행 검증과 구분한다.
