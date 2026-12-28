@@ -52,6 +52,7 @@ class MidiSynthesisQueueTest {
         assertThat(second.attempt()).isNotEqualTo(first.attempt());
         assertThat(second.attemptNumber()).isEqualTo(2);
         var key=queue.reserveOutput(second);
+        assertThat(key).endsWith(".ogg");
         assertThat(queue.complete(second,key)).isTrue();
         assertThat(db.queryForObject("SELECT status FROM midi_accompaniment_jobs WHERE id=?",String.class,job)).isEqualTo("DONE");
         assertThat(db.queryForObject("SELECT accompaniment_key FROM songs WHERE id=?",String.class,song)).isEqualTo(key);

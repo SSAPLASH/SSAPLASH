@@ -102,7 +102,7 @@ public final class MidiWorkerMain {
             var result=renderer.render(midi,timing,c.durationMs(),dir,deadline,live::get);
             String key=queue.reserveOutput(c);
             if (key==null || !live.get() || System.nanoTime()>=deadline) throw new IllegalStateException("임대 만료");
-            backing.put(key,result.path(),WorkerStore.Format.FLAC,result.size(),result.sha256(),deadline);
+            backing.put(key,result.path(),WorkerStore.Format.OPUS,result.size(),result.sha256(),deadline);
             if (live.get() && System.nanoTime()<deadline) queue.complete(c,key);
         } catch (Exception e) {
             if (e instanceof InterruptedException) { Thread.currentThread().interrupt(); throw (InterruptedException)e; }

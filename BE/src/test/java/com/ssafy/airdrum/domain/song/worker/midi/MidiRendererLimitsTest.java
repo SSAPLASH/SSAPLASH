@@ -26,7 +26,7 @@ class MidiRendererLimitsTest {
     }
     @Test void temporaryOutputLimitStopsTheChild() throws Exception {
         try (var renderer=new MidiRenderer("","","","",100,100)) {
-            assertThatThrownBy(()->renderer.run(command("large",temp.resolve("output.flac").toString()),temp,
+            assertThatThrownBy(()->renderer.run(command("large",temp.resolve("output.ogg").toString()),temp,
                     System.nanoTime()+TimeUnit.SECONDS.toNanos(10),()->true)).isInstanceOf(IllegalArgumentException.class);
         }
     }

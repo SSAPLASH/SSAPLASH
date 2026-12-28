@@ -16,7 +16,7 @@ import com.ssafy.airdrum.domain.chart.dto.ChartResponses.Timing;
 @EnabledIfEnvironmentVariable(named="MIDI_TEST_FLUIDSYNTH",matches=".+")
 class MidiRendererIntegrationTest {
     @TempDir Path temp;
-    @Test void actualFlacPreservesLeadingSilenceSamplesAndRelativeOnsets() throws Exception {
+    @Test void actualOpusPreservesLeadingSilenceSamplesAndRelativeOnsets() throws Exception {
         String fluid=System.getenv("MIDI_TEST_FLUIDSYNTH"), font=System.getenv("MIDI_TEST_SOUNDFONT");
         String ffmpeg=System.getenv("MIDI_TEST_FFMPEG"), ffprobe=System.getenv("MIDI_TEST_FFPROBE");
         var midi=MidiFixtures.ppq(480).format0().tempo(0,120).tempo(960,60)
@@ -31,15 +31,16 @@ class MidiRendererIntegrationTest {
             assertThat(process.waitFor(30,TimeUnit.SECONDS)).isTrue();
             assertThat(process.exitValue()).isZero();
             byte[] pcm=Files.readAllBytes(raw);
-            assertThat(pcm.length).isEqualTo(3000L*44100/1000*4);
-            for (int i=0;i<44100/4*4;i++) assertThat(pcm[i]).isZero();
+            assertThat(pcm.length).isEqualTo(3000L*48*4);
+            // 손실 압축이라 앞쪽 무음에 1 정도의 오차가 남을 수 있다.
+            for (int i=0;i<48000/4*4;i+=2) assertThat((short)((pcm[i]&255)|(pcm[i+1]<<8))).isBetween((short)-2,(short)2);
             int a=onset(pcm,0.3,0.7),b=onset(pcm,1.3,1.7);
             assertThat(a).isGreaterThanOrEqualTo(0); assertThat(b).isGreaterThan(a);
-            assertThat(Math.abs((b-a)*1000.0/44100-1000)).isLessThanOrEqualTo(5.0);
+            assertThat(Math.abs((b-a)/48.0-1000)).isLessThanOrEqualTo(5.0);
         }
     }
     private static int onset(byte[] pcm,double from,double to) {
-        for (int i=(int)(from*44100);i<(int)(to*44100);i++) {
+        for (int i=(int)(from*48000);i<(int)(to*48000);i++) {
             int left=(short)((pcm[i*4]&255)|(pcm[i*4+1]<<8));
             int right=(short)((pcm[i*4+2]&255)|(pcm[i*4+3]<<8));
             if (Math.max(Math.abs(left),Math.abs(right))>=16) return i;
@@ -60,7 +61,7 @@ class MidiRendererIntegrationTest {
             try (var input=decoder.getInputStream()) { while ((count=input.read(buffer))!=-1) bytes+=count; }
             assertThat(decoder.waitFor(60,TimeUnit.SECONDS)).isTrue();
             assertThat(decoder.exitValue()).isZero();
-            assertThat(bytes).isEqualTo(1_800_000L*44100/1000*4);
+            assertThat(bytes).isEqualTo(1_800_000L*48*4);
         }
     }
 }

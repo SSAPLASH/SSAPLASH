@@ -36,4 +36,21 @@ class AccompanimentConversionIntegrationTest {
         int onset=0; while (Math.abs((short)((pcm[onset*4]&255)|(pcm[onset*4+1]<<8)))<8000) onset++;
         assertThat(onset/48.0).isBetween(495.0,505.0);
     }
+    /** 합성 결과는 곡보다 짧거나 길 수 있다. 시작은 그대로 두고 끝만 곡 길이에 맞춘다. */
+    @Test void renderedWaveIsPaddedOrTrimmedToSongLength() throws Exception {
+        String ffmpeg=System.getenv("MIDI_TEST_FFMPEG"), ffprobe=System.getenv("MIDI_TEST_FFPROBE");
+        var probe=new WorkerAudioProbe(ffprobe,JsonMapper.builder().build());
+        Path wave=temp.resolve("render.wav"), ogg=temp.resolve("output.ogg"), raw=temp.resolve("decoded.raw");
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(60);
+        try (var runner=new MidiRenderer("","",ffmpeg,ffprobe)) {
+            runner.run(List.of(ffmpeg,"-v","error","-y","-f","lavfi","-i",
+                    "aevalsrc=exprs='0.5*sin(2*PI*1000*t)|0.5*sin(2*PI*1000*t)':s=44100:d=2",wave.toString()),temp,deadline,()->true);
+            for (int duration:new int[] {1,1501,3333}) {
+                runner.encodeOpus(wave,ogg,duration,deadline,()->true);
+                probe.verify(ogg,Format.OPUS,duration);
+                runner.run(List.of(ffmpeg,"-v","error","-y","-i",ogg.toString(),"-f","s16le","-acodec","pcm_s16le",raw.toString()),temp,deadline,()->true);
+                assertThat(Files.size(raw)).isEqualTo(duration*48L*4);
+            }
+        }
+    }
 }

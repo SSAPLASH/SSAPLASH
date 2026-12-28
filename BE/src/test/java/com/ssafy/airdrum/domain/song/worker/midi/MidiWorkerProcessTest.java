@@ -101,6 +101,7 @@ class MidiWorkerProcessTest {
             assertThat(state).as("worker log: %s",Files.readString(log)).isEqualTo("DONE");
             String backing=db.queryForObject("SELECT accompaniment_key FROM songs WHERE id=?",String.class,song);
             assertThat(objects).containsKey("/backings/"+backing);
+            assertThat(backing).endsWith(".ogg"); assertThat(types.get("/backings/"+backing)).isEqualTo("audio/ogg");
         } finally {
             if (child!=null && child.isAlive()) { child.destroy(); if (!child.waitFor(5,TimeUnit.SECONDS)) child.destroyForcibly(); }
             server.stop(0); pool.shutdownNow();

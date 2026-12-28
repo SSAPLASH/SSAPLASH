@@ -11,6 +11,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import com.ssafy.airdrum.domain.song.model.midi.MidiAccompanimentTiming;
 import com.ssafy.airdrum.domain.chart.dto.ChartResponses.Timing;
+import com.ssafy.airdrum.domain.chart.storage.worker.WorkerAudioProbe;
+import com.ssafy.airdrum.domain.chart.storage.worker.WorkerStore.Format;
+import com.ssafy.airdrum.global.error.BusinessException;
+import com.ssafy.airdrum.global.worker.WorkerError;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 외부 프로세스를 셸 없이 실행하고 시간·작업 디스크·출력 바이트를 제한한다. */
 public class MidiRenderer implements AutoCloseable {
@@ -29,23 +34,18 @@ public class MidiRenderer implements AutoCloseable {
     }
     public Result render(byte[] midi, Timing timing,int durationMs,Path dir,long deadline,BooleanSupplier live) throws Exception {
         if (durationMs<=0 || durationMs>1_800_000) throw new IllegalArgumentException("반주 길이가 올바르지 않습니다.");
-        Path input=dir.resolve("input.mid"), wave=dir.resolve("render.wav"), result=dir.resolve("output.flac");
+        Path input=dir.resolve("input.mid"), wave=dir.resolve("render.wav"), result=dir.resolve("output.ogg");
         Files.write(input,MidiAccompanimentTiming.retime(midi,timing));
         run(List.of(fluidsynth,"-ni","-r","44100","-R","0","-C","0","-F",wave.toString(),soundfont,input.toString()),dir,deadline,live);
-        long samples=(long)durationMs*44100/1000;
-        run(List.of(ffmpeg,"-hide_banner","-loglevel","error","-y","-i",wave.toString(),"-af","apad,atrim=end_sample="+samples,
-                "-ar","44100","-ac","2","-sample_fmt","s16","-c:a","flac",result.toString()),dir,deadline,live);
+        encodeOpus(wave,result,durationMs,deadline,live);
         long size=Files.size(result);
         if (size<=0 || size>maxOutput) throw new IllegalArgumentException("반주 크기 제한 초과");
-        String probe=run(List.of(ffprobe,"-v","error","-protocol_whitelist","file","-format_whitelist","flac",
-                "-select_streams","a:0","-show_entries","stream=codec_name,sample_rate,channels,bits_per_raw_sample,duration_ts,time_base",
-                "-of","default=noprint_wrappers=1",result.toString()),dir,deadline,live);
-        var fields=new java.util.HashMap<String,String>();
-        for (var line:probe.lines().toList()) { int i=line.indexOf('='); if (i>0) fields.put(line.substring(0,i),line.substring(i+1)); }
-        if (!"flac".equals(fields.get("codec_name")) || !"44100".equals(fields.get("sample_rate"))
-                || !"2".equals(fields.get("channels")) || !"16".equals(fields.get("bits_per_raw_sample"))
-                || !"1/44100".equals(fields.get("time_base")) || !Long.toString(samples).equals(fields.get("duration_ts")))
-            throw new IllegalArgumentException("FLAC 형식 또는 샘플 수가 올바르지 않습니다.");
+        try { new WorkerAudioProbe(ffprobe,new JsonMapper()).verify(result,Format.OPUS,durationMs); }
+        catch (BusinessException e) {
+            // 형식·길이 불일치는 다시 해도 같으므로 영구 실패, 프로브 장애는 재시도한다.
+            if (e.getErrorCode()==WorkerError.RESULT_INVALID) throw new IllegalArgumentException("반주 형식 또는 길이가 올바르지 않습니다.",e);
+            throw e;
+        }
         var digest=MessageDigest.getInstance("SHA-256");
         try (var in=Files.newInputStream(result)) {
             byte[] buffer=new byte[65536]; int n;
@@ -53,11 +53,15 @@ public class MidiRenderer implements AutoCloseable {
         }
         return new Result(result,size,HexFormat.of().formatHex(digest.digest()));
     }
-    /** 48kHz 스테레오 Ogg Opus 160kbps로 변환한다. AI 워커가 만드는 반주와 같은 설정이다. */
-    void encodeOpus(Path source,Path target,long deadline) throws Exception {
-        run(List.of(ffmpeg,"-hide_banner","-loglevel","error","-y","-protocol_whitelist","file","-i",source.toString(),
-                "-map","0:a:0","-map_metadata","-1","-c:a","libopus","-b:a","160k","-ar","48000","-ac","2","-f","ogg",target.toString()),
-                target.getParent(),deadline,()->true);
+    /** 길이를 바꾸지 않고 변환한다. */
+    void encodeOpus(Path source,Path target,long deadline) throws Exception { encodeOpus(source,target,null,deadline,()->true); }
+    /** 48kHz 스테레오 Ogg Opus 160kbps. AI 워커가 만드는 반주와 같은 설정이다. 길이를 주면 끝부분만 자르거나 무음으로 채운다. */
+    void encodeOpus(Path source,Path target,Integer durationMs,long deadline,BooleanSupplier live) throws Exception {
+        var command=new java.util.ArrayList<>(List.of(ffmpeg,"-hide_banner","-loglevel","error","-y","-protocol_whitelist","file",
+                "-i",source.toString(),"-map","0:a:0","-map_metadata","-1"));
+        if (durationMs!=null) command.addAll(List.of("-af","aresample=48000,apad,atrim=end_sample="+(long)durationMs*48));
+        command.addAll(List.of("-c:a","libopus","-b:a","160k","-ar","48000","-ac","2","-f","ogg",target.toString()));
+        run(command,target.getParent(),deadline,live);
     }
     String run(List<String> command,Path dir,long deadline,BooleanSupplier live) throws Exception {
         check(deadline,live,dir);
@@ -97,7 +101,7 @@ public class MidiRenderer implements AutoCloseable {
         try (var files=Files.walk(dir)) {
             for (Path path:files.filter(Files::isRegularFile).toList()) {
                 long size=Files.size(path); total+=size;
-                if (path.getFileName().toString().equals("output.flac") && size>maxOutput) throw new IllegalArgumentException("반주 크기 제한 초과");
+                if (path.getFileName().toString().equals("output.ogg") && size>maxOutput) throw new IllegalArgumentException("반주 크기 제한 초과");
                 if (total>maxTemp) throw new IllegalArgumentException("임시 공간 제한 초과");
             }
         }
