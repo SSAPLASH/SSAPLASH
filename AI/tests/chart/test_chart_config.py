@@ -49,6 +49,13 @@ def test_기본값(monkeypatch: pytest.MonkeyPatch):
     assert cfg.max_duration_sec == 600.0 and cfg.source_path is None
 
 
+def test_반주_형식은_비우면_format을_따르고_따로_고를_수_있다():
+    assert OutputConfig.from_dict({"format": "wav"}).accompaniment_format == "wav"
+    out = OutputConfig.from_dict({"accompaniment_format": "opus"})
+    assert out.format == "flac" and out.accompaniment_format == "opus"
+    assert out.accompaniment_bitrate_kbps == 160
+
+
 def test_환경_변수가_장치를_덮어쓴다(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv(ENV_DEVICE, "cpu")
     cfg = SeparationConfig.from_dict({"model_config": "m.yaml", "device": "cuda"})
@@ -63,6 +70,10 @@ def test_환경_변수가_장치를_덮어쓴다(monkeypatch: pytest.MonkeyPatch
         ({"model_config": "m", "output": {"format": "mp3"}}, "output.format"),
         ({"model_config": "m", "output": {"bitrate": 1}}, "모르는 output"),
         ({"model_config": "m", "output": {"sample_rate": 0}}, "sample_rate"),
+        ({"model_config": "m", "output": {"format": "opus"}}, "output.format"),
+        ({"model_config": "m", "output": {"accompaniment_format": "mp3"}}, "accompaniment_format"),
+        ({"model_config": "m", "output": {"accompaniment_bitrate_kbps": 32}}, "bitrate_kbps"),
+        ({"model_config": "m", "output": {"accompaniment_bitrate_kbps": 500}}, "bitrate_kbps"),
         ({"model_config": "m", "max_duration_sec": 0}, "max_duration_sec"),
     ],
 )

@@ -162,7 +162,7 @@ PyAV 라이선스: PyAV는 BSD-3이고, 휠에 든 FFmpeg는 LGPL 3 이상으로
 | 파일 | 내용 |
 | --- | --- |
 | `drums.flac` | 드럼 트랙. 16비트 44.1kHz 스테레오 |
-| `accompaniment.flac` | 반주. 원곡 − 드럼 트랙에 리미터 |
+| `accompaniment.flac` 또는 `accompaniment.ogg` | 반주. 원곡 − 드럼 트랙에 리미터. `output.accompaniment_format`이 `opus`면 48kHz Ogg Opus |
 | `separation.json` | 결과 메타. 길이 ms, 샘플레이트, 두 파일 경로, 모델 이름·버전, 올리기·분리 시간 ms, 최대 GPU 메모리·RAM MB, `audio_time_origin`, `drums_gain_db`(드럼 트랙 전체를 낮춘 양 dB, 안 낮췄으면 0), `accompaniment_limit_db`(리미터가 반주를 가장 많이 낮춘 양 dB, 안 낮췄으면 0) |
 
 설정은 `configs/chart/separation.yaml`에 있고 상대 경로는 `AI/` 기준이다.
@@ -172,7 +172,9 @@ PyAV 라이선스: PyAV는 BSD-3이고, 휠에 든 FFmpeg는 LGPL 3 이상으로
 | `model_config` | `configs/bench/models/msst/bs_roformer_sw.yaml` | 분리 모델 yaml. 벤치마크 yaml을 그대로 가리키므로 대안 모델로 바꾸려면 경로만 바꾼다 |
 | `device` | `cuda` | 없으면 `cpu`로 내려간다 |
 | `output.format` | `flac` | `flac` 16비트 또는 `wav` PCM_16 |
-| `output.sample_rate` | 44100 | 출력 샘플레이트 |
+| `output.accompaniment_format` | `flac` | 반주 형식. `flac`·`wav`·`opus`. 비우면 `output.format`을 따른다. 드럼 트랙은 채보 입력이라 손실 형식을 쓰지 않는다 |
+| `output.accompaniment_bitrate_kbps` | 160 | `opus`일 때 스테레오 합계 비트레이트. 64~320 |
+| `output.sample_rate` | 44100 | 출력 샘플레이트. Opus 반주는 항상 48000 |
 | `max_duration_sec` | 600 | 이보다 긴 입력은 입력 오류 |
 
 | 환경 변수 | 뜻 |
@@ -289,7 +291,7 @@ NCS 50곡(표 `configs/ncs/songs.csv`)을 서비스 채보로 만들어 운영 �
 
 BE 채보 작업 워커 API(`/internal/v1/chart-jobs`, S15P31A307-160)에서 작업을 가져가 음원 분리와 드럼 채보를 돌리고 결과를 돌려주는 상시 프로세스다. 작업 하나를 분리 → 채보까지 한 워커가 처리하고, 한 번에 작업 하나만 한다. 실제 모델이 필요하므로 `uv sync --extra models --extra transcribers`가 끝난 환경에서 돌린다.
 
-흐름: claim → 원곡 내려받기(크기·sha256을 배정과 대조) → 음악 여부 검사(아래 "분리 전 음악 여부 검사") → 분리(`duration_ms`로 BE 길이에 맞춤) → flac 두 개를 서명 URL로 올리기 → 분리 결과 제출 → 같은 claim 재조회로 TRANSCRIBING 배정 받기 → 채보(로컬 드럼 트랙의 sha256이 배정과 같으면 그대로 쓰고, 박은 작업 폴더에 남은 원곡에서 찾음) → 채보 결과 제출. heartbeat는 별도 스레드에서 10초마다 보내고 진행률은 분리 0~49, 분리 인수 뒤 50, 채보 50~99다. 분리·채보 모델과 음악 여부 검사 분류 모델은 첫 claim 전에 한 번 올린다.
+흐름: claim → 원곡 내려받기(크기·sha256을 배정과 대조) → 음악 여부 검사(아래 "분리 전 음악 여부 검사") → 분리(`duration_ms`로 BE 길이에 맞춤) → 드럼 트랙·반주를 서명 URL로 올리기 → 분리 결과 제출 → 같은 claim 재조회로 TRANSCRIBING 배정 받기 → 채보(로컬 드럼 트랙의 sha256이 배정과 같으면 그대로 쓰고, 박은 작업 폴더에 남은 원곡에서 찾음) → 채보 결과 제출. heartbeat는 별도 스레드에서 10초마다 보내고 진행률은 분리 0~49, 분리 인수 뒤 50, 채보 50~99다. 분리·채보 모델과 음악 여부 검사 분류 모델은 첫 claim 전에 한 번 올린다.
 
 | 환경 변수 | 필수 | 기본값 | 뜻 |
 | --- | --- | --- | --- |
@@ -316,7 +318,7 @@ uv run ssaplash-worker run
 
 연주 중 LLM 구간 코칭 워커 `ssaplash-worker live-run`과 그 환경 변수 `SSAPLASH_LIVE_*`는 [docs/live-coach-llm.md](docs/live-coach-llm.md)에 있다.
 
-종료 코드는 0 정상, 1 설정·모델 오류, 2 인증 실패(401)다. 로그는 표준 오류로 나가며 토큰과 서명 URL은 남기지 않는다. 종료 신호(Ctrl+C, SIGTERM)를 한 번 받으면 처리 중인 작업을 끝내고 멈추고, 두 번 받으면 바로 끝낸다(임대가 만료되면 BE가 다시 배정한다). 분리 모델 설정(`configs/chart/separation.yaml`)의 출력은 BE 계약대로 flac 44,100Hz여야 하며 아니면 시작하지 않는다.
+종료 코드는 0 정상, 1 설정·모델 오류, 2 인증 실패(401)다. 로그는 표준 오류로 나가며 토큰과 서명 URL은 남기지 않는다. 종료 신호(Ctrl+C, SIGTERM)를 한 번 받으면 처리 중인 작업을 끝내고 멈추고, 두 번 받으면 바로 끝낸다(임대가 만료되면 BE가 다시 배정한다). 분리 모델 설정(`configs/chart/separation.yaml`)의 출력은 BE 계약대로 드럼 트랙이 flac 44,100Hz, 반주가 `flac` 또는 `opus`여야 하며 아니면 시작하지 않는다. **`opus`는 BE가 `audio/ogg` 반주를 받는 버전으로 배포된 뒤에만 켠다.** 그 전에 켜면 분리 결과가 거절된다. 되돌릴 때는 `accompaniment_format`을 `flac`으로 바꾸고 워커를 다시 띄운다.
 
 | 실패 | BE 보고 `code` | `retryable` | `reason` | 뒤처리 |
 | --- | --- | --- | --- | --- |
@@ -393,7 +395,7 @@ uv run ssaplash-worker run --once --separation-config configs/chart/separation_m
 uv run pytest tests/worker
 ```
 
-`--music-check-config ""`는 분리 전 음악 여부 검사를 끈다. 켜 두면 실제 분류 모델을 올리고, 합성곡은 음악이 아닌 파일로 걸릴 수 있다. 실제 모델로 같은 흐름을 보려면 세 `--*-config` 인자를 빼면 된다. `data/fake_be/job-<번호>/`에 BE 대역이 받은 flac 두 개와 결과 JSON이 남는다.
+`--music-check-config ""`는 분리 전 음악 여부 검사를 끈다. 켜 두면 실제 분류 모델을 올리고, 합성곡은 음악이 아닌 파일로 걸릴 수 있다. 실제 모델로 같은 흐름을 보려면 세 `--*-config` 인자를 빼면 된다. `data/fake_be/job-<번호>/`에 BE 대역이 받은 드럼 트랙·반주와 결과 JSON이 남는다.
 
 ### GPU 서버에서 띄우기
 

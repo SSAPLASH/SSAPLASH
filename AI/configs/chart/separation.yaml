@@ -9,5 +9,9 @@ output:
   sample_rate: 44100
   # flac(16비트 무손실, 기본) 또는 wav(PCM_16)
   format: flac
+  # 반주 형식. flac 또는 opus(Ogg Opus 48kHz). opus는 BE가 audio/ogg 반주를 받게 된 뒤에만 켬
+  accompaniment_format: flac
+  # opus일 때의 스테레오 합계 비트레이트
+  accompaniment_bitrate_kbps: 160
 # 이보다 긴 입력은 입력 오류
 max_duration_sec: 600

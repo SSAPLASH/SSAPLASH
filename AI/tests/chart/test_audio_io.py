@@ -18,6 +18,7 @@ from ssaplash_ai.chart.audio_io import (
     read_audio_file,
     samples_for_ms,
     write_audio_file,
+    write_opus_file,
 )
 from ssaplash_ai.chart.errors import ChartInputError, ChartOutputError
 
@@ -186,6 +187,50 @@ def test_1을_넘는_값은_잘라_쓴다(tmp_path: Path):
     path = write_audio_file(tmp_path / "c.flac", np.full((2, 100), 1.5, dtype=np.float32), SR)
     got, _ = sf.read(str(path), dtype="float32", always_2d=True)
     assert float(np.max(got)) <= 1.0
+
+
+def _clicks(seconds: float) -> np.ndarray:
+    """0.25초부터 1초마다 짧은 클릭이 있는 스테레오."""
+    audio = np.zeros((2, int(seconds * SR)), dtype=np.float32)
+    t = np.arange(int(0.01 * SR)) / SR
+    click = (0.8 * np.exp(-600 * t) * np.cos(2 * np.pi * 2000 * t)).astype(np.float32)
+    for sec in np.arange(0.25, seconds - 0.02, 1.0):
+        start = int(sec * SR)
+        audio[:, start : start + len(click)] += click
+    return audio
+
+
+@pytest.mark.parametrize("seconds", [0.5, 17.05, 600.0])
+def test_opus는_시작점이_2ms_안이고_길이가_원곡과_같다(tmp_path: Path, seconds: float):
+    audio = _clicks(seconds)
+    path = write_opus_file(tmp_path / "sub" / "a.ogg", audio, SR)
+    info = sf.info(str(path))
+    assert (info.format, info.subtype) == ("OGG", "OPUS")
+    assert info.samplerate == 48000 and info.channels == 2
+    assert abs(info.frames / 48000 - audio.shape[1] / SR) < 0.001
+    got, _ = sf.read(str(path), dtype="float32", always_2d=True)
+    for sec in {0.25, float(int(seconds / 2)) + 0.25, float(int(seconds - 0.3)) + 0.25}:
+        if sec > seconds - 0.02:
+            continue
+        lo = int((sec - 0.1) * 48000)
+        window = np.abs(got[lo : lo + 9600, 0])
+        onset = (lo + int(np.argmax(window > 0.5 * window.max()))) / 48000
+        assert abs(onset - sec) < 0.002
+
+
+def test_opus_비트레이트는_설정값_근처(tmp_path: Path):
+    noise = np.random.default_rng(0).normal(0, 0.1, (2, 10 * SR)).astype(np.float32)
+    for kbps in (96, 160, 256):
+        size = write_opus_file(tmp_path / f"{kbps}.ogg", noise, SR, kbps).stat().st_size
+        assert size * 8 / 10 / 1000 == pytest.approx(kbps, rel=0.15)
+
+
+def test_opus_저장_실패는_출력_오류(tmp_path: Path):
+    with pytest.raises(ChartOutputError, match="쓰지 못함"):
+        write_opus_file(tmp_path / "x.ogg", _stereo(0.1), SR, 2000)
+    (tmp_path / "file").write_bytes(b"")
+    with pytest.raises(ChartOutputError, match="쓰지 못함"):
+        write_opus_file(tmp_path / "file" / "x.ogg", _stereo(0.1), SR)
 
 
 def test_모르는_형식은_출력_오류(tmp_path: Path):

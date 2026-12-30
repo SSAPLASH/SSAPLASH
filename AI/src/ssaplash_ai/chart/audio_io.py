@@ -2,7 +2,7 @@
 
 읽기: mp3·wav·flac·opus·m4a → (채널 2, 샘플) float32, 44.1kHz. soundfile로 열고 못 여는 m4a만 PyAV로 디코딩.
 검사 순서: 파일 열기 → 길이 상한(디코딩 전) → 샘플레이트 범위 → 디코딩 → 무음. 걸리면 ChartInputError.
-쓰기: flac 16비트 또는 wav PCM_16. ±1을 넘는 값은 잘라 저장. 실패하면 ChartOutputError.
+쓰기: flac 16비트 또는 wav PCM_16, 반주는 Ogg Opus도. ±1을 넘는 값은 잘라 저장. 실패하면 ChartOutputError.
 길이 맞추기: BE가 준 원곡 길이(ms)로 샘플 수를 정하고 끝에서만 자르거나 채움.
 BE가 분리 결과 flac의 길이를 ms로 올림해 원곡 길이와 같은지 검사하기 때문.
 """
@@ -31,6 +31,11 @@ MAX_SAMPLE_RATE = 192000
 # 최대 진폭이 이보다 작으면 무음(-80dBFS)
 SILENCE_PEAK = 1e-4
 WRITE_SUBTYPE = "PCM_16"
+# Opus는 44.1kHz를 지원하지 않아 48kHz로 바꿔 저장
+OPUS_SAMPLE_RATE = 48000
+# libsndfile의 Opus 채널당 비트레이트 범위. compression_level 0이 최대, 1이 최소
+OPUS_MIN_BPS_PER_CHANNEL = 6_000
+OPUS_MAX_BPS_PER_CHANNEL = 256_000
 DECODER_SOUNDFILE = "soundfile"
 DECODER_PYAV = "pyav"
 
@@ -169,6 +174,46 @@ def write_audio_file(
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         sf.write(str(path), data.T, sample_rate, format=fmt.upper(), subtype=WRITE_SUBTYPE)
+    except Exception as e:
+        raise ChartOutputError(f"파일을 쓰지 못함: {path.name} ({summarize_exception(e)})") from e
+    return path
+
+
+def opus_compression_level(bitrate_kbps: int, channels: int) -> float:
+    """전체 비트레이트(kbps) → soundfile compression_level. 범위를 벗어나면 ValueError."""
+    per_channel = bitrate_kbps * 1000 / channels
+    if not OPUS_MIN_BPS_PER_CHANNEL <= per_channel <= OPUS_MAX_BPS_PER_CHANNEL:
+        raise ValueError(f"Opus 비트레이트 범위 밖: {bitrate_kbps}kbps, {channels}채널")
+    span = OPUS_MAX_BPS_PER_CHANNEL - OPUS_MIN_BPS_PER_CHANNEL
+    return (OPUS_MAX_BPS_PER_CHANNEL - per_channel) / span
+
+
+def write_opus_file(
+    path: str | Path, audio: np.ndarray, sample_rate: int, bitrate_kbps: int = 160
+) -> Path:
+    """(채널, 샘플) 배열을 48kHz Ogg Opus로 저장. 실패하면 ChartOutputError.
+
+    인코더 지연은 파일의 pre-skip에 적혀 디코더가 잘라 내므로 시작점이 원본과 같음.
+    """
+    path = Path(path)
+    data = np.clip(np.asarray(audio, dtype=np.float32), -1.0, 1.0).T
+    try:
+        level = opus_compression_level(bitrate_kbps, data.shape[1])
+        if sample_rate != OPUS_SAMPLE_RATE:
+            data = soxr.resample(data, sample_rate, OPUS_SAMPLE_RATE).astype(np.float32)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with sf.SoundFile(
+            str(path),
+            "w",
+            samplerate=OPUS_SAMPLE_RATE,
+            channels=data.shape[1],
+            format="OGG",
+            subtype="OPUS",
+            compression_level=level,
+        ) as f:
+            # 긴 곡을 한 번에 넘기지 않고 1초씩 씀
+            for start in range(0, data.shape[0], OPUS_SAMPLE_RATE):
+                f.write(data[start : start + OPUS_SAMPLE_RATE])
     except Exception as e:
         raise ChartOutputError(f"파일을 쓰지 못함: {path.name} ({summarize_exception(e)})") from e
     return path

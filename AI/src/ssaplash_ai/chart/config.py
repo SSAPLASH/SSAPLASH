@@ -26,6 +26,11 @@ DEFAULT_SEPARATION_CONFIG = Path("configs/chart/separation.yaml")
 DEFAULT_TRANSCRIPTION_CONFIG = Path("configs/chart/transcription.yaml")
 DEFAULT_MUSIC_CHECK_CONFIG = Path("configs/chart/music_check.yaml")
 OUTPUT_FORMATS = ("flac", "wav")
+# 반주만 고를 수 있는 형식. opus는 Ogg Opus(손실). 드럼 트랙은 채보 입력이라 OUTPUT_FORMATS만
+ACCOMPANIMENT_FORMATS = (*OUTPUT_FORMATS, "opus")
+# 스테레오 합계 비트레이트 범위(kbps)
+MIN_ACCOMPANIMENT_KBPS = 64
+MAX_ACCOMPANIMENT_KBPS = 320
 # beat_this: 서비스, librosa: torch 없이 도는 mock·테스트용
 TEMPO_METHODS = ("beat_this", "librosa")
 # offsetMs 원점 방식. downbeat: Beat This! 첫 마디 첫 박 그대로, notes: 킥·스네어 노트로 박 안 위치 보정
@@ -38,15 +43,25 @@ SCHEMA_VERSIONS = (1,)
 
 @dataclass
 class OutputConfig:
-    """드럼 트랙·반주 파일 형식. flac은 16비트 무손실, wav는 PCM_16."""
+    """드럼 트랙·반주 파일 형식. flac은 16비트 무손실, wav는 PCM_16.
+
+    accompaniment_format을 비우면 반주도 format을 따름. 비트레이트는 opus일 때만 씀.
+    """
 
     sample_rate: int = 44100
     format: str = "flac"
+    accompaniment_format: str | None = None
+    accompaniment_bitrate_kbps: int = 160
+
+    def __post_init__(self) -> None:
+        if self.accompaniment_format is None:
+            self.accompaniment_format = self.format
 
     @classmethod
     def from_dict(cls, raw: dict | None) -> OutputConfig:
         raw = raw or {}
-        unknown = sorted(set(raw) - {"sample_rate", "format"})
+        known = {"sample_rate", "format", "accompaniment_format", "accompaniment_bitrate_kbps"}
+        unknown = sorted(set(raw) - known)
         if unknown:
             raise ValueError(f"모르는 output 필드: {unknown}")
         fmt = str(raw.get("format", cls.format)).lower()
@@ -55,7 +70,23 @@ class OutputConfig:
         sample_rate = int(raw.get("sample_rate", cls.sample_rate))
         if sample_rate <= 0:
             raise ValueError(f"output.sample_rate는 양수: {sample_rate}")
-        return cls(sample_rate=sample_rate, format=fmt)
+        accomp_fmt = str(raw.get("accompaniment_format") or fmt).lower()
+        if accomp_fmt not in ACCOMPANIMENT_FORMATS:
+            raise ValueError(
+                f"output.accompaniment_format은 {ACCOMPANIMENT_FORMATS} 중 하나: {accomp_fmt!r}"
+            )
+        kbps = int(raw.get("accompaniment_bitrate_kbps", cls.accompaniment_bitrate_kbps))
+        if not MIN_ACCOMPANIMENT_KBPS <= kbps <= MAX_ACCOMPANIMENT_KBPS:
+            raise ValueError(
+                "output.accompaniment_bitrate_kbps는 "
+                f"{MIN_ACCOMPANIMENT_KBPS}~{MAX_ACCOMPANIMENT_KBPS}: {kbps}"
+            )
+        return cls(
+            sample_rate=sample_rate,
+            format=fmt,
+            accompaniment_format=accomp_fmt,
+            accompaniment_bitrate_kbps=kbps,
+        )
 
 
 @dataclass

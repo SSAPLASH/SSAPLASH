@@ -127,6 +127,18 @@ def test_결과_메타(tmp_path: Path, module: SeparationModule):
     assert d["accompaniment_path"] == str(out.accompaniment_path)
 
 
+def test_반주만_opus로_저장하고_드럼은_그대로(tmp_path: Path, module: SeparationModule):
+    song, _ = _song(tmp_path)
+    flac = module.separate_file(song, tmp_path / "flac", duration_ms=1000)
+    module.config.output = OutputConfig(accompaniment_format="opus")
+    out = module.separate_file(song, tmp_path / "opus", duration_ms=1000)
+    assert out.accompaniment_path == tmp_path / "opus" / "accompaniment.ogg"
+    assert sf.info(str(out.accompaniment_path)).subtype == "OPUS"
+    assert out.duration_ms == 1000 and out.sample_rate == SR
+    # 채보 입력인 드럼 트랙은 바이트까지 같아야 함
+    assert out.drum_stem_path.read_bytes() == flac.drum_stem_path.read_bytes()
+
+
 def test_진행_콜백은_단계마다_시작과_끝(tmp_path: Path, module: SeparationModule):
     song, _ = _song(tmp_path)
     calls: list[tuple[str, float]] = []
