@@ -204,7 +204,7 @@ public/
 #### 조립·설정값·런타임
 
 - `app/` — 앱 조립 — 아래 전부를 알아도 되는 유일한 곳
-  - `App.tsx` — 라우터. 랜딩(`/`·`/login`·`/signup`·`/welcome`, `features/landing/LandingPage` 지연 로드)과 /auth/callback 밖의 화면은 RequireAuth 아래. 로그인 상태의 `/`→`/free`, `/me`→`/settings`, `/calibration`→`/setup` 이동. 관리자 전용 `/admin/songs`는 RequireAdmin 아래(Jira 262). 악보 뷰어 `/studio/sheets/:id`는 지연 로드(278)
+  - `App.tsx` — 라우터. 랜딩(`/`·`/login`·`/signup`·`/welcome`, `features/landing/LandingPage` 지연 로드)과 /auth/callback 밖의 화면은 RequireAuth 아래. 로그인 상태의 `/`→`/free`(`/welcome`은 로그인해도 랜딩을 보인다. 사이드바 「서비스 소개」), `/me`→`/settings`, `/calibration`→`/setup` 이동. 관리자 전용 `/admin/songs`는 RequireAdmin 아래(Jira 262). 악보 뷰어 `/studio/sheets/:id`는 지연 로드(278)
   - `routeModules.ts` — 화면별 지연 로드 표(라우터와 미리 받기가 같이 쓴다)
   - `AppShell.tsx` — 셸 조립. 녹음 저장 창·입문 코스 초대처럼 기능·공유 부품을 한데 얹는다
   - `sensors.ts` — 센서 소스 등록 한 줄씩 (새 소스는 여기에 추가)
