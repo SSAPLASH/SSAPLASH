@@ -53,6 +53,12 @@ public class MidiRenderer implements AutoCloseable {
         }
         return new Result(result,size,HexFormat.of().formatHex(digest.digest()));
     }
+    /** 48kHz 스테레오 Ogg Opus 160kbps로 변환한다. AI 워커가 만드는 반주와 같은 설정이다. */
+    void encodeOpus(Path source,Path target,long deadline) throws Exception {
+        run(List.of(ffmpeg,"-hide_banner","-loglevel","error","-y","-protocol_whitelist","file","-i",source.toString(),
+                "-map","0:a:0","-map_metadata","-1","-c:a","libopus","-b:a","160k","-ar","48000","-ac","2","-f","ogg",target.toString()),
+                target.getParent(),deadline,()->true);
+    }
     String run(List<String> command,Path dir,long deadline,BooleanSupplier live) throws Exception {
         check(deadline,live,dir);
         Process process=new ProcessBuilder(command).start();

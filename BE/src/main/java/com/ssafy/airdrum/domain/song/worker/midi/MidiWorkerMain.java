@@ -14,6 +14,8 @@ import com.ssafy.airdrum.domain.song.storage.midi.MidiBackingStore;
 import com.ssafy.airdrum.domain.song.storage.midi.MidiOriginalStorageConfiguration;
 import com.ssafy.airdrum.domain.song.storage.midi.MidiOriginalStore;
 import com.ssafy.airdrum.domain.chart.model.ChartDocumentReader;
+import com.ssafy.airdrum.domain.chart.storage.worker.WorkerAudioProbe;
+import com.ssafy.airdrum.domain.chart.storage.worker.WorkerStore;
 import tools.jackson.databind.json.JsonMapper;
 
 /** API Spring 컨텍스트와 스케줄러를 띄우지 않는 독립 CPU 워커 진입점. */
@@ -37,6 +39,18 @@ public final class MidiWorkerMain {
                 int result=new MidiResynthesis(db,new DataSourceTransactionManager(dataSource),source)
                         .run(java.util.Arrays.copyOfRange(args,1,args.length),System.out);
                 if (result!=0) System.exit(result);
+                return;
+            }
+            if (args.length>0 && "--convert-accompaniment".equals(args[0])) {
+                String ffprobe=executable(env("MIDI_FFPROBE_PATH","ffprobe"));
+                try (var runner=new MidiRenderer("","",executable(env("MIDI_FFMPEG_PATH","ffmpeg")),ffprobe)) {
+                    Path temp=Path.of(env("MIDI_TEMP_DIR",System.getProperty("java.io.tmpdir"))).toAbsolutePath();
+                    Files.createDirectories(temp);
+                    int result=new AccompanimentConversion(db,new DataSourceTransactionManager(dataSource),backing,
+                            runner::encodeOpus,new WorkerAudioProbe(ffprobe,new JsonMapper()),temp)
+                            .run(java.util.Arrays.copyOfRange(args,1,args.length),System.out);
+                    if (result!=0) System.exit(result);
+                }
                 return;
             }
             if (args.length!=0) throw new IllegalArgumentException("알 수 없는 MIDI 워커 실행 옵션입니다.");
@@ -88,7 +102,7 @@ public final class MidiWorkerMain {
             var result=renderer.render(midi,timing,c.durationMs(),dir,deadline,live::get);
             String key=queue.reserveOutput(c);
             if (key==null || !live.get() || System.nanoTime()>=deadline) throw new IllegalStateException("임대 만료");
-            backing.put(key,result.path(),result.size(),result.sha256(),deadline);
+            backing.put(key,result.path(),WorkerStore.Format.FLAC,result.size(),result.sha256(),deadline);
             if (live.get() && System.nanoTime()<deadline) queue.complete(c,key);
         } catch (Exception e) {
             if (e instanceof InterruptedException) { Thread.currentThread().interrupt(); throw (InterruptedException)e; }

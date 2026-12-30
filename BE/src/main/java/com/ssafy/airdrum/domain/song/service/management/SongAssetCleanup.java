@@ -32,6 +32,13 @@ public class SongAssetCleanup {
                OR midi_job_id IN (SELECT id FROM midi_accompaniment_jobs WHERE song_id=?)
             """,song,user,song);
         if(accompaniment!=null) register(user,song,null,accompaniment);
+        // 형식 변환 뒤 14일 보관 중인 옛 반주도 곡과 함께 바로 정리한다.
+        db.update("""
+            UPDATE file_cleanup_tasks SET next_attempt_at=clock_timestamp(),
+                updated_at=greatest(clock_timestamp(),updated_at+interval '1 microsecond')
+            WHERE user_id=? AND file_role='ACCOMPANIMENT' AND midi_job_id IS NULL AND status IN ('PENDING','FAILED')
+              AND next_attempt_at>clock_timestamp() AND (object_key LIKE ? OR object_key LIKE ?)
+            """,user,"accompaniment/"+song+"/%","accompaniment/"+song+".%");
         if(cover!=null) cover(user,song,cover);
         db.query("SELECT v.id,p->>'imageKey' FROM chart_versions v JOIN charts c ON c.id=v.chart_id CROSS JOIN LATERAL jsonb_array_elements(coalesce(v.sheet_pages,'[]'::jsonb)) p WHERE c.song_id=?", r -> { register(user,song,r.getLong(1),r.getString(2)); },song);
     }
