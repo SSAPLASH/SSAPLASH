@@ -1,11 +1,17 @@
 // 1 히어로: 사진 배경 + 서비스명 + 모드 카드 3개 + 스크롤 안내.
 // 연출 모드: 사진이 다가오고 글자는 위로 올라가며 사라지고 대각선 면이 아래에서 올라와 덮는다. 모션 줄이기: 연출 없이 일반 흐름.
-import { m, useReducedMotion, useTransform } from 'motion/react';
+import { m, useReducedMotion, useSpring, useTransform } from 'motion/react';
 import { useRef } from 'react';
 import { ScrollCue } from '@/features/landing/components/ScrollCue';
 import { HERO_COPY, HERO_PHOTO, LANDING_MODES, type LandingModeKey } from '@/features/landing/components/landingContent';
 import { heroValues } from '@/features/landing/domain/landingMotion';
 import { useSceneProgress } from './useSceneProgress';
+
+/**
+ * 휠의 계단 같은 입력을 부드럽게 잇는 보정. 약 0.1초 늦게 따라오고 튕기지 않는다(임계 감쇠: damping = 2√stiffness).
+ * 페이지 스크롤은 그대로 두고 연출 값에만 건다. 처음 잰 스크롤 위치에는 애니메이션 없이 바로 맞춘다
+ */
+const SMOOTH = { stiffness: 500, damping: 45, restDelta: 0.0005, skipInitialAnimation: true };
 
 interface Props {
   onMode: (key: LandingModeKey) => void;
@@ -15,7 +21,7 @@ interface Props {
 export function HeroScene({ onMode, onScrollDown }: Props) {
   const reduce = useReducedMotion() ?? false;
   const ref = useRef<HTMLElement>(null);
-  const progress = useSceneProgress(ref);
+  const progress = useSpring(useSceneProgress(ref), SMOOTH);
   const photoScale = useTransform(progress, (p) => heroValues(p).photoScale);
   const innerOpacity = useTransform(progress, (p) => heroValues(p).innerOpacity);
   const innerY = useTransform(progress, (p) => `${heroValues(p).innerY}vh`);
