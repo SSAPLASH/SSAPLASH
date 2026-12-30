@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { UserMe } from '@/domain/account/auth';
 import { SIGNUP_TERMS } from '@/domain/account/signupTerms';
+import { useRecordingStore } from '@/runtime/recordingStore';
 import { useAuth } from '@/store/authStore';
 import { LandingPage } from './LandingPage';
 
@@ -174,6 +175,37 @@ describe('로그인 상태의 /welcome (서비스 소개)', () => {
     setup('/welcome');
     await user.click(screen.getAllByRole('button', { name: '악보 모드로 시작' })[0]);
     expect(where()).toBe('/sheet');
+  });
+
+  it('저장하지 않은 녹음이 있으면 저장 창이 뜨고, 버리면 닫힌다', async () => {
+    const initial = useRecordingStore.getState();
+    useRecordingStore.setState({
+      phase: 'pendingSave',
+      stopReason: 'leave',
+      pending: {
+        mode: 'FREE',
+        defaultTitle: '자유 연습 녹음',
+        songTitle: null,
+        hits: [],
+        hasSensor: false,
+        startedAt: new Date('2026-12-30T05:00:00Z'),
+        baseDurationMs: 1000,
+        clientKey: 'k1',
+        playId: null,
+        body: null,
+      },
+    });
+    try {
+      const user = userEvent.setup();
+      setup('/welcome');
+      expect(dialog()).toBeTruthy();
+      expect(screen.getByDisplayValue('자유 연습 녹음')).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: '버리기' }));
+      expect(dialog()).toBeNull();
+      expect(where()).toBe('/welcome');
+    } finally {
+      useRecordingStore.setState(initial, true);
+    }
   });
 
   it('열 때와 떠날 때 창 스크롤을 맨 위로 옮긴다', async () => {
