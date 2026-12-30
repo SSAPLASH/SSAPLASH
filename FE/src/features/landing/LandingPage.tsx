@@ -9,6 +9,8 @@ import { LandingView } from '@/features/landing/components/LandingView';
 import type { LandingModeKey } from '@/features/landing/components/landingContent';
 import { LoginDialog } from '@/features/landing/components/auth/LoginDialog';
 import { SignupConsentDialog } from '@/features/landing/components/auth/SignupConsentDialog';
+import { RecordingToast } from '@/components/recording/RecordingToast';
+import { SaveRecordingDialog } from '@/components/recording/SaveRecordingDialog';
 import { Dialog } from '@/components/ui/overlay/Dialog';
 import { sanitizeReturnTo } from '@/domain/account/auth';
 import { isIntroPath, landingDialog, modeRoute } from '@/features/landing/domain/landingRoute';
@@ -117,6 +119,13 @@ export function LandingPage() {
     <>
       <LandingView onStart={onStart} onMode={onMode} showLogin={decision === 'login' || decision === 'pass'} member={decision === 'done'} />
       {popup}
+      {/* 녹음 중에 서비스 소개로 나오면 저장 창을 띄울 셸이 없다. 저장하지 않은 녹음은 메모리에만 있어 여기서도 같은 창·알림을 보인다 */}
+      {intro && decision === 'done' && (
+        <>
+          <SaveRecordingDialog />
+          <RecordingToast />
+        </>
+      )}
     </>
   );
 }
