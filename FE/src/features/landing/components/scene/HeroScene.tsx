@@ -47,7 +47,6 @@ export function HeroScene({ onMode, onScrollDown }: Props) {
               <img src="/images/ssaplash-wordmark.webp" alt={HERO_COPY.title} width={744} height={96} draggable={false} />
             </h1>
             <p className="lp-slogan">{HERO_COPY.slogan}</p>
-            <p className="lp-slogan-sub">{HERO_COPY.sub}</p>
           </div>
           <div className="lp-hero-bottom">
             <div className="lp-modes">

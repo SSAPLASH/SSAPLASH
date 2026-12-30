@@ -228,11 +228,12 @@
   text-align: center;
 }
 .lp .lp-eyebrow {
-  font-size: 13px;
+  font-size: clamp(16px, 1.75vw, 26px);
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: var(--text-2);
-  margin-bottom: 14px;
+  color: rgba(245, 245, 247, 0.82);
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.8);
+  margin-bottom: 18px;
 }
 /* 서비스명 워드마크(public/images/ssaplash-wordmark.webp, 744×96).
    ::before는 제목 뒤에 깔리는 흐린 네온 빛으로, 로고 줄무늬의 청록·자홍을 낮은 불투명도로 섞어 천천히 숨 쉬게 한다 */
@@ -273,20 +274,13 @@
     opacity: 1;
   }
 }
-/* 슬로건: 서비스명(최대 196px)의 약 1/4 비율, 사진 위에서도 읽히게 그림자 */
+/* 슬로건: 서비스명(최대 140px)의 절반에 못 미치는 크기, 사진 위에서도 읽히게 그림자 */
 .lp .lp-slogan {
   margin-top: 26px;
-  font-size: clamp(24px, 3.3vw, 50px);
+  font-size: clamp(24px, 4.2vw, 64px);
   font-weight: 700;
   letter-spacing: -0.03em;
   text-shadow: 0 2px 24px rgba(0, 0, 0, 0.7);
-}
-.lp .lp-slogan-sub {
-  margin-top: 12px;
-  font-size: clamp(16px, 1.6vw, 24px);
-  font-weight: 500;
-  color: rgba(245, 245, 247, 0.82);
-  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.8);
 }
 .lp .lp-hero-bottom {
   width: 100%;
