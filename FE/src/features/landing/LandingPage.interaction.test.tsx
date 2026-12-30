@@ -155,8 +155,49 @@ describe('로그인 상태', () => {
   });
 });
 
+describe('로그인 상태의 /welcome (서비스 소개)', () => {
+  beforeEach(() => useAuth.setState({ status: 'authenticated', user: USER }));
+
+  it('랜딩이 보이고 로그인 버튼 대신 「연습하러 가기」가 /free로 보낸다', async () => {
+    const user = userEvent.setup();
+    setup('/welcome');
+    expect(where()).toBe('/welcome');
+    expect(screen.queryAllByRole('button', { name: /로그인/ })).toHaveLength(0);
+    const starts = screen.getAllByRole('button', { name: '연습하러 가기' });
+    expect(starts).toHaveLength(2);
+    await user.click(starts[0]);
+    expect(where()).toBe('/free');
+  });
+
+  it('모드 카드는 팝업 없이 바로 그 화면으로 간다', async () => {
+    const user = userEvent.setup();
+    setup('/welcome');
+    await user.click(screen.getAllByRole('button', { name: '악보 모드로 시작' })[0]);
+    expect(where()).toBe('/sheet');
+  });
+
+  it('열 때와 떠날 때 창 스크롤을 맨 위로 옮긴다', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    try {
+      const user = userEvent.setup();
+      setup('/welcome');
+      expect(scrollTo).toHaveBeenCalledWith(0, 0);
+      scrollTo.mockClear();
+      await user.click(screen.getAllByRole('button', { name: '연습하러 가기' })[0]);
+      expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    } finally {
+      scrollTo.mockRestore();
+    }
+  });
+});
+
 describe('가입 동의가 필요한 회원', () => {
   beforeEach(() => useAuth.setState({ status: 'authenticated', user: NEW_USER }));
+
+  it('/welcome도 /signup으로 간다', async () => {
+    setup('/welcome');
+    await waitFor(() => expect(where()).toBe('/signup'));
+  });
 
   it('/는 /signup으로 간다', async () => {
     setup('/');
