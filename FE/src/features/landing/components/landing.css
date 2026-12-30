@@ -489,11 +489,17 @@
 /* 1 히어로 와이프: 대각선으로 올라오며 히어로를 덮는 면 */
 .lp .lp-wipe {
   position: absolute;
-  inset: 0;
+  /* 다 덮은 자리(translateY 0)에서 왼쪽 윗변이 화면 맨 위, 오른쪽 윗변이 22% 위에 온다(landingMotion WIPE_SLANT) */
+  inset: -22% 0 0;
   z-index: 3;
+  transform: translateY(100%);
+  will-change: transform;
+}
+.lp .lp-wipe-face {
+  position: absolute;
+  inset: 0;
   background: var(--panel);
-  clip-path: polygon(0 120%, 100% 120%, 100% 120%, 0 120%);
-  will-change: clip-path;
+  clip-path: polygon(0 18.033%, 100% 0, 100% 100%, 0 100%); /* 22 ÷ 122 */
 }
 .lp .lp-bars {
   position: absolute;

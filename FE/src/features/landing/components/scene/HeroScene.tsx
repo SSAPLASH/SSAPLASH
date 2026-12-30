@@ -1,5 +1,5 @@
 // 1 히어로: 사진 배경 + 서비스명 + 모드 카드 3개 + 스크롤 안내.
-// 연출 모드: 사진이 다가오고 글자는 위로 사라지며 대각선 면이 아래에서 올라와 덮는다. 모션 줄이기: 연출 없이 일반 흐름.
+// 연출 모드: 사진이 다가오고 글자는 위로 올라가며 사라지고 대각선 면이 아래에서 올라와 덮는다. 모션 줄이기: 연출 없이 일반 흐름.
 import { m, useReducedMotion, useTransform } from 'motion/react';
 import { useRef } from 'react';
 import { ScrollCue } from '@/features/landing/components/ScrollCue';
@@ -18,9 +18,9 @@ export function HeroScene({ onMode, onScrollDown }: Props) {
   const progress = useSceneProgress(ref);
   const photoScale = useTransform(progress, (p) => heroValues(p).photoScale);
   const innerOpacity = useTransform(progress, (p) => heroValues(p).innerOpacity);
-  const innerY = useTransform(progress, (p) => heroValues(p).innerY);
+  const innerY = useTransform(progress, (p) => `${heroValues(p).innerY}vh`);
   const innerScale = useTransform(progress, (p) => heroValues(p).innerScale);
-  const wipeClip = useTransform(progress, (p) => heroValues(p).wipeClip);
+  const wipeY = useTransform(progress, (p) => `${heroValues(p).wipeY}%`);
 
   return (
     <section ref={ref} className={reduce ? 'lp-scene lp-hero lp-static' : 'lp-scene lp-hero'} id="hero">
@@ -68,13 +68,16 @@ export function HeroScene({ onMode, onScrollDown }: Props) {
         </m.div>
 
         {reduce ? null : (
-          <m.div className="lp-wipe" style={{ clipPath: wipeClip }} aria-hidden="true">
-            <div className="lp-bars">
-              {[1, 2, 3, 4].map((n) => (
-                <div key={n}>
-                  <span>{n}</span>
-                </div>
-              ))}
+          // 모양은 안쪽에 고정하고 바깥을 통째로 옮긴다. clip-path를 프레임마다 바꾸면 화면 전체를 다시 그려 멈춘다
+          <m.div className="lp-wipe" style={{ y: wipeY }} aria-hidden="true">
+            <div className="lp-wipe-face">
+              <div className="lp-bars">
+                {[1, 2, 3, 4].map((n) => (
+                  <div key={n}>
+                    <span>{n}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           </m.div>
         )}
