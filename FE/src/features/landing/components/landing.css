@@ -186,6 +186,13 @@
   filter: grayscale(1) contrast(1.15) brightness(0.62);
   transform: scale(1.06);
 }
+/* 스크롤 연출로 움직이는 층은 따로 합성한다. 없으면 값이 바뀔 때마다 큰 사진과 글자를 다시 그려 스크롤이 0.2~0.4초씩 멈춘다(S15P31A307-427) */
+.lp .lp-hero:not(.lp-static) .lp-photo {
+  will-change: transform;
+}
+.lp .lp-hero:not(.lp-static) .lp-hero-inner {
+  will-change: transform, opacity;
+}
 .lp .lp-beam {
   position: absolute;
   left: 50%;
@@ -305,10 +312,9 @@
   padding: 26px 18px;
   border-radius: 24px;
   text-align: center;
-  background: rgba(29, 29, 31, 0.5);
+  /* backdrop-filter를 쓰지 않는다. 부모(.lp-hero-inner)가 투명해지는 순간 뒤 사진이 흐려지지 않아 카드 모양이 튄다 */
+  background: rgba(24, 24, 27, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
   overflow: hidden;
   transition:
     transform 0.35s var(--ease),
@@ -327,7 +333,7 @@
 .lp .lp-mode:hover,
 .lp .lp-mode:focus-visible {
   transform: translateY(-6px) scale(1.015);
-  background: rgba(44, 44, 46, 0.62);
+  background: rgba(44, 44, 48, 0.86);
   border-color: rgba(255, 255, 255, 0.3);
   outline: none;
 }
