@@ -12,7 +12,7 @@ public class ChartAssetKeyPolicy {
 	public void accompaniment(long songId, String key) {
 		requireSafe(key);
 		if (!key.matches("accompaniment/" + songId + "\\.(wav|mp3|ogg|flac|m4a)")
-                && !key.matches("accompaniment/" + songId + "/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.flac")
+                && !key.matches("accompaniment/" + songId + "/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(flac|ogg)")
                 && !key.matches("accompaniment/" + songId + "/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(wav|mp3)")) reject();
 	}
 	public void cover(long userId, long songId, String key) {

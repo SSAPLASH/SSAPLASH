@@ -64,8 +64,8 @@ class WorkerApiTest {
         db.update("INSERT INTO audio_uploads(id,user_id,job_id,object_key,content_type,size_bytes,sha256,duration_ms,status,expires_at) VALUES(?,?,?,?,'audio/wav',100,?,60000,'ACCEPTED',now()+interval '1 hour')",source,user,job,key,HASH);
         when(store.exists(any(),anyString())).thenReturn(true);
         when(store.signGet(any(),anyString())).thenReturn(new WorkerStore.Signed("https://store.test/get",Instant.now().plusSeconds(600)));
-        when(store.signPut(anyString(),anyLong())).thenReturn(new WorkerStore.Signed("https://store.test/put",Instant.now().plusSeconds(600)));
-        when(store.inspectFlac(anyString(),anyLong(),anyString(),anyInt())).thenAnswer(i->new WorkerStore.Verified(Files.createTempFile("worker-test-",".flac"),i.getArgument(1),i.getArgument(2),i.getArgument(3)));
+        when(store.signPut(anyString(),any(),anyLong())).thenReturn(new WorkerStore.Signed("https://store.test/put",Instant.now().plusSeconds(600)));
+        when(store.inspect(anyString(),any(),anyLong(),anyString(),anyInt())).thenAnswer(i->new WorkerStore.Verified(Files.createTempFile("worker-test-",".flac"),i.getArgument(1),i.getArgument(2),i.getArgument(3),i.getArgument(4)));
     }
     @AfterEach void clean() {
         db.update("DELETE FROM chart_job_results WHERE job_id=?",job);
@@ -205,9 +205,9 @@ class WorkerApiTest {
         UUID id=attempt(claim("worker1",T1,UUID.randomUUID(),200));
         var files=outputs(id);
         var result=envelope(id,UUID.randomUUID(),separation(files.get(0),files.get(1)));
-        when(store.inspectFlac(anyString(),anyLong(),anyString(),anyInt()))
+        when(store.inspect(anyString(),any(),anyLong(),anyString(),anyInt()))
             .thenThrow(new BusinessException(WorkerError.UNAVAILABLE))
-            .thenAnswer(i->new WorkerStore.Verified(Files.createTempFile("worker-probe-",".flac"),i.getArgument(1),i.getArgument(2),i.getArgument(3)));
+            .thenAnswer(i->new WorkerStore.Verified(Files.createTempFile("worker-probe-",".flac"),i.getArgument(1),i.getArgument(2),i.getArgument(3),i.getArgument(4)));
         raw(path("/results/separation"),T1,result,503);
         assertThat(db.queryForObject("SELECT status FROM chart_jobs WHERE id=?",String.class,job)).isEqualTo("SEPARATING");
         assertThat(db.queryForObject("SELECT count(*) FROM chart_job_results WHERE job_id=?",Integer.class,job)).isZero();
@@ -675,7 +675,7 @@ class WorkerApiTest {
     @Test void invalidResultCommitsFailureAndStorageOutageDoesNot() throws Exception {
         UUID id=attempt(claim("worker1",T1,UUID.randomUUID(),200)); var files=outputs(id);
         var good=envelope(id,UUID.randomUUID(),separation(files.get(0),files.get(1)));
-        when(store.inspectFlac(anyString(),anyLong(),anyString(),anyInt())).thenThrow(new BusinessException(WorkerError.UNAVAILABLE));
+        when(store.inspect(anyString(),any(),anyLong(),anyString(),anyInt())).thenThrow(new BusinessException(WorkerError.UNAVAILABLE));
         raw(path("/results/separation"),T1,good,503);
         assertThat(db.queryForObject("SELECT status FROM chart_jobs WHERE id=?",String.class,job)).isEqualTo("SEPARATING");
         var invalid=separation(files.get(0),files.get(1)); var bad=new HashMap<>(invalid); bad.put("durationMs",1);
@@ -686,11 +686,59 @@ class WorkerApiTest {
     @Test void invalidActualFlacCommitsFailureAndCleanup() throws Exception {
         UUID id=attempt(claim("worker1",T1,UUID.randomUUID(),200)); var files=outputs(id);
         var result=envelope(id,UUID.randomUUID(),separation(files.get(0),files.get(1)));
-        when(store.inspectFlac(anyString(),anyLong(),anyString(),anyInt())).thenThrow(new BusinessException(WorkerError.RESULT_INVALID));
+        when(store.inspect(anyString(),any(),anyLong(),anyString(),anyInt())).thenThrow(new BusinessException(WorkerError.RESULT_INVALID));
         raw(path("/results/separation"),T1,result,422);
         assertThat(db.queryForObject("SELECT status FROM chart_jobs WHERE id=?",String.class,job)).isEqualTo("FAILED");
         assertThat(db.queryForObject("SELECT count(*) FROM file_cleanup_tasks WHERE job_id=?",Integer.class,job)).isGreaterThanOrEqualTo(3);
         assertThat(db.queryForObject("SELECT count(*) FROM chart_job_results WHERE job_id=?",Integer.class,job)).isZero();
+    }
+    Map<String,Object> opusRequest(UUID attempt) {
+        return Map.of("attemptId",attempt,"files",List.of(Map.of("role","DRUM_STEM","sizeBytes",100),
+                Map.of("role","ACCOMPANIMENT","sizeBytes",100,"contentType","audio/ogg")));
+    }
+    Map<String,Object> separation(UUID drum,String drumType,UUID backing,String backingType) {
+        var result=new HashMap<>(separation(drum,backing));
+        var d=new HashMap<>(manifest(drum)); d.put("contentType",drumType); result.put("drumStem",d);
+        var b=new HashMap<>(manifest(backing)); b.put("contentType",backingType); result.put("accompaniment",b);
+        return result;
+    }
+    @Test void opusAccompanimentIsPromotedUnderOggKey() throws Exception {
+        UUID id=attempt(claim("worker1",T1,UUID.randomUUID(),200));
+        var issued=json.readTree(raw(path("/file-access"),T1,opusRequest(id),200)).path("files");
+        UUID drum=UUID.fromString(issued.get(0).path("fileId").asString()), backing=UUID.fromString(issued.get(1).path("fileId").asString());
+        verify(store).signPut("worker-staging/"+job+"/"+id+"/"+drum+".flac",WorkerStore.Format.FLAC,100);
+        verify(store).signPut("worker-staging/"+job+"/"+id+"/"+backing+".ogg",WorkerStore.Format.OPUS,100);
+        assertThat(db.queryForObject("SELECT content_type FROM chart_worker_files WHERE id=?",String.class,backing)).isEqualTo("audio/ogg");
+        // 같은 형식의 재발급은 같은 파일을 돌려주고, 형식을 바꾸거나 생략하면 거절한다.
+        var again=json.readTree(raw(path("/file-access"),T1,opusRequest(id),200)).path("files");
+        assertThat(again.get(1).path("fileId").asString()).isEqualTo(backing.toString());
+        raw(path("/file-access"),T1,Map.of("attemptId",id,"files",List.of(Map.of("role","ACCOMPANIMENT","fileId",backing,"sizeBytes",100))),409);
+        UUID resultId=UUID.randomUUID();
+        raw(path("/results/separation"),T1,envelope(id,resultId,separation(drum,"audio/flac",backing,"audio/ogg")),200);
+        String key="accompaniment/"+song+"/"+id+"/"+resultId+".ogg";
+        assertThat(db.queryForObject("SELECT accompaniment_key FROM songs WHERE id=?",String.class,song)).isEqualTo(key);
+        assertThat(db.queryForObject("SELECT drum_stem_key FROM chart_jobs WHERE id=?",String.class,job)).endsWith(".flac");
+        assertThat(db.queryForObject("SELECT count(*) FROM file_cleanup_tasks WHERE object_key=? AND file_role='ACCOMPANIMENT'",Integer.class,key)).isEqualTo(1);
+        verify(store).promote(argThat(f->f.format()==WorkerStore.Format.OPUS),eq(WorkerStore.Bucket.ACCOMPANIMENT),eq(key));
+    }
+    @Test void onlyAccompanimentMayBeRequestedAsOpus() throws Exception {
+        UUID id=attempt(claim("worker1",T1,UUID.randomUUID(),200));
+        for(var file:List.of(Map.of("role","DRUM_STEM","sizeBytes",100,"contentType","audio/ogg"),
+                Map.of("role","ACCOMPANIMENT","sizeBytes",100,"contentType","audio/mpeg"),
+                Map.of("role","ACCOMPANIMENT","sizeBytes",100,"contentType","")))
+            raw(path("/file-access"),T1,Map.of("attemptId",id,"files",List.of(file)),400);
+        assertThat(db.queryForObject("SELECT count(*) FROM chart_worker_files WHERE job_id=?",Integer.class,job)).isZero();
+        assertThat(db.queryForObject("SELECT status FROM chart_jobs WHERE id=?",String.class,job)).isEqualTo("SEPARATING");
+    }
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"audio/flac,audio/flac","audio/ogg,audio/ogg","audio/flac,audio/mpeg"})
+    void manifestTypeMustMatchIssuedType(String drumType,String backingType) throws Exception {
+        UUID id=attempt(claim("worker1",T1,UUID.randomUUID(),200));
+        var issued=json.readTree(raw(path("/file-access"),T1,opusRequest(id),200)).path("files");
+        UUID drum=UUID.fromString(issued.get(0).path("fileId").asString()), backing=UUID.fromString(issued.get(1).path("fileId").asString());
+        raw(path("/results/separation"),T1,envelope(id,UUID.randomUUID(),separation(drum,drumType,backing,backingType)),422);
+        assertThat(db.queryForObject("SELECT status FROM chart_jobs WHERE id=?",String.class,job)).isEqualTo("FAILED");
+        verify(store,never()).promote(any(),any(),anyString());
     }
     @Test void checkpointRetryUsesDrumAndRejectsDeletedSong() throws Exception {
         UUID request=UUID.randomUUID();

@@ -7,6 +7,7 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import com.ssafy.airdrum.domain.chart.storage.worker.WorkerStore.Format;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
@@ -47,13 +48,28 @@ public class MidiBackingStorageConfiguration {
             var version=client.getBucketVersioning(b->b.bucket(bucket).overrideConfiguration(timeout(deadline)));
             if (version.statusAsString()!=null && !version.statusAsString().isBlank()) throw new IllegalStateException("반주 버킷 버전 관리 금지");
         }
-        public void put(String key,Path file,long size,String sha,long attemptDeadline) {
+        public void get(String key,Path target,long maxBytes,long deadline) throws java.io.IOException {
+            available();
+            try (var in=client.getObject(b->b.bucket(bucket).key(key).overrideConfiguration(timeout(deadline)));
+                 var out=java.nio.file.Files.newOutputStream(target)) {
+                Long size=in.response().contentLength();
+                if (size==null || size<=0 || size>maxBytes) throw new java.io.IOException("반주 크기 제한 초과");
+                byte[] buffer=new byte[65536]; long total=0; int n;
+                while ((n=in.read(buffer))!=-1) {
+                    if (System.nanoTime()>=deadline) throw new java.io.IOException("저장소 읽기 시간 초과");
+                    total+=n; if (total>size) throw new java.io.IOException("반주 크기 불일치");
+                    out.write(buffer,0,n);
+                }
+                if (total!=size) throw new java.io.IOException("반주 크기 불일치");
+            }
+        }
+        public void put(String key,Path file,Format format,long size,String sha,long attemptDeadline) {
             long deadline=Math.min(attemptDeadline,System.nanoTime()+Duration.ofSeconds(30).toNanos());
             unversioned(deadline);
-            client.putObject(b->b.bucket(bucket).key(key).contentType("audio/flac").contentLength(size).ifNoneMatch("*")
+            client.putObject(b->b.bucket(bucket).key(key).contentType(format.contentType()).contentLength(size).ifNoneMatch("*")
                     .metadata(Map.of("sha256",sha)).overrideConfiguration(timeout(deadline)),RequestBody.fromFile(file));
             var head=client.headObject(b->b.bucket(bucket).key(key).overrideConfiguration(timeout(deadline)));
-            if (head.contentLength()==null || head.contentLength()!=size || !sha.equals(head.metadata().get("sha256")))
+            if (head.contentLength()==null || head.contentLength()!=size || !format.contentType().equals(head.contentType()) || !sha.equals(head.metadata().get("sha256")))
                 throw new IllegalStateException("반주 업로드 검증 실패");
         }
         public boolean exists(String key) {

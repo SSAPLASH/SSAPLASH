@@ -53,7 +53,7 @@ class MidiWorkerProcessTest {
                 VALUES(?,?,?,'{"bpm":120,"offsetMs":0,"timeSignature":"4/4","ppq":480,"tempoMap":[{"tick":0,"bpm":120}]}'::jsonb,3000,'QUEUED') RETURNING id
                 """,Long.class,song,user,original);
         var objects=new ConcurrentHashMap<String,byte[]>(); objects.put("/originals/"+key,midi);
-        var hashes=new ConcurrentHashMap<String,String>();
+        var hashes=new ConcurrentHashMap<String,String>(); var types=new ConcurrentHashMap<String,String>();
         var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0); var pool=Executors.newCachedThreadPool(); server.setExecutor(pool);
         server.createContext("/",exchange->{
             try {
@@ -64,12 +64,14 @@ class MidiWorkerProcessTest {
                 } else if (method.equals("PUT")) {
                     objects.put(path,exchange.getRequestBody().readAllBytes());
                     hashes.put(path,exchange.getRequestHeaders().getFirst("x-amz-meta-sha256"));
+                    types.put(path,exchange.getRequestHeaders().getFirst("Content-Type"));
                     exchange.sendResponseHeaders(200,-1);
                 } else if (objects.containsKey(path) && method.equals("GET")) {
                     byte[] bytes=objects.get(path); exchange.sendResponseHeaders(200,bytes.length); exchange.getResponseBody().write(bytes);
                 } else if (objects.containsKey(path) && method.equals("HEAD")) {
                     exchange.getResponseHeaders().add("Content-Length",Long.toString(objects.get(path).length));
                     if (hashes.containsKey(path)) exchange.getResponseHeaders().add("x-amz-meta-sha256",hashes.get(path));
+                    if (types.containsKey(path)) exchange.getResponseHeaders().add("Content-Type",types.get(path));
                     exchange.sendResponseHeaders(200,-1);
                 } else exchange.sendResponseHeaders(404,-1);
             } catch (Exception ignored) {} finally { exchange.close(); }
@@ -99,6 +101,7 @@ class MidiWorkerProcessTest {
             assertThat(state).as("worker log: %s",Files.readString(log)).isEqualTo("DONE");
             String backing=db.queryForObject("SELECT accompaniment_key FROM songs WHERE id=?",String.class,song);
             assertThat(objects).containsKey("/backings/"+backing);
+            assertThat(backing).endsWith(".ogg"); assertThat(types.get("/backings/"+backing)).isEqualTo("audio/ogg");
         } finally {
             if (child!=null && child.isAlive()) { child.destroy(); if (!child.waitFor(5,TimeUnit.SECONDS)) child.destroyForcibly(); }
             server.stop(0); pool.shutdownNow();

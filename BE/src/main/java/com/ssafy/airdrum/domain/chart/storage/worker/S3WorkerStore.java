@@ -4,13 +4,11 @@ import com.ssafy.airdrum.global.worker.WorkerError;
 import com.ssafy.airdrum.global.storage.s3.S3StorageResources;
 
 import com.ssafy.airdrum.global.error.BusinessException;
-import com.ssafy.airdrum.global.media.AudioDuration;
 import java.io.*;
 import java.nio.file.*;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.HexFormat;
-import java.util.concurrent.*;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
@@ -24,9 +22,9 @@ public final class S3WorkerStore implements WorkerStore, AutoCloseable {
     private final S3StorageResources resources;
     private final S3Client audio, accompaniment, sheet;
     private final S3Presigner audioSigner, accompanimentSigner;
-    private final String audioBucket, accompanimentBucket, sheetBucket, ffprobe;
+    private final String audioBucket, accompanimentBucket, sheetBucket;
     private final Duration ttl;
-    private final JsonMapper json;
+    private final WorkerAudioProbe probe;
 
     S3WorkerStore(S3Client audio, S3Presigner audioSigner, String audioBucket,
                   S3Client accompaniment, S3Presigner accompanimentSigner, String accompanimentBucket,
@@ -44,7 +42,7 @@ public final class S3WorkerStore implements WorkerStore, AutoCloseable {
         this.sheet=resources.sheet(); this.sheetBucket=resources.sheetBucket();
         this.audio=resources.audio(); this.audioSigner=resources.audioSigner(); this.audioBucket=resources.audioBucket();
         this.accompaniment=resources.accompaniment(); this.accompanimentSigner=resources.accompanimentSigner();
-        this.accompanimentBucket=resources.accompanimentBucket(); this.ttl=resources.ttl(); this.ffprobe=ffprobe; this.json=json;
+        this.accompanimentBucket=resources.accompanimentBucket(); this.ttl=resources.ttl(); this.probe=new WorkerAudioProbe(ffprobe,json);
     }
     S3StorageResources resources() { return resources; }
 
@@ -68,29 +66,29 @@ public final class S3WorkerStore implements WorkerStore, AutoCloseable {
             return new Signed(signed.url().toExternalForm(), signed.expiration());
         } catch (RuntimeException e) { throw unavailable(); }
     }
-    public Signed signPut(String key, long sizeBytes) {
+    public Signed signPut(String key, Format format, long sizeBytes) {
         if (sizeBytes <= 0 || sizeBytes > MAX_BYTES) throw invalid();
         available(Bucket.AUDIO);
         try {
-            var req = PutObjectRequest.builder().bucket(audioBucket).key(key).contentType("audio/flac").contentLength(sizeBytes).build();
+            var req = PutObjectRequest.builder().bucket(audioBucket).key(key).contentType(format.contentType()).contentLength(sizeBytes).build();
             var signed = audioSigner.presignPutObject(PutObjectPresignRequest.builder().signatureDuration(ttl).putObjectRequest(req).build());
             return new Signed(signed.url().toExternalForm(), signed.expiration());
         } catch (RuntimeException e) { throw unavailable(); }
     }
-    public Verified inspectFlac(String key, long size, String sha, int duration) {
+    public Verified inspect(String key, Format format, long size, String sha, int duration) {
         available(Bucket.AUDIO);
         if (size <= 0 || size > MAX_BYTES || sha == null || !sha.matches("[0-9a-f]{64}") || duration <= 0 || duration > 600000) throw invalid();
         Path tmp = null;
         try {
-            tmp = Files.createTempFile("airdrum-worker-", ".flac");
+            tmp = Files.createTempFile("airdrum-worker-", format.extension());
             try (var in = audio.getObject(GetObjectRequest.builder().bucket(audioBucket).key(key).build());
                  var out = Files.newOutputStream(tmp)) {
-                if (!"audio/flac".equals(in.response().contentType()) || in.response().contentLength() == null || in.response().contentLength() != size) throw invalid();
+                if (!format.contentType().equals(in.response().contentType()) || in.response().contentLength() == null || in.response().contentLength() != size) throw invalid();
                 String actual = copyAndDigest(in, out, size);
                 if (!sha.equals(actual)) throw invalid();
             }
-            probe(tmp, duration);
-            return new Verified(tmp, size, sha, duration);
+            probe.verify(tmp, format, duration);
+            return new Verified(tmp, format, size, sha, duration);
         } catch (BusinessException e) { remove(tmp); throw e; }
         catch (S3Exception e) { remove(tmp); if (e.statusCode() == 404) throw invalid(); throw unavailable(); }
         catch (Exception e) { remove(tmp); throw unavailable(); }
@@ -100,13 +98,13 @@ public final class S3WorkerStore implements WorkerStore, AutoCloseable {
         nonVersionedAccompaniment(b);
         boolean existed = false;
         try {
-            client(b).putObject(PutObjectRequest.builder().bucket(bucket(b)).key(key).contentType("audio/flac").ifNoneMatch("*").build(), RequestBody.fromFile(file.path()));
+            client(b).putObject(PutObjectRequest.builder().bucket(bucket(b)).key(key).contentType(file.format().contentType()).ifNoneMatch("*").build(), RequestBody.fromFile(file.path()));
         } catch (S3Exception e) {
             if (e.statusCode() != 412) throw unavailable();
             existed = true;
         } catch (RuntimeException e) { throw unavailable(); }
         try (var in = client(b).getObject(GetObjectRequest.builder().bucket(bucket(b)).key(key).build())) {
-            if (in.response().contentLength() == null || in.response().contentLength() != file.sizeBytes() || !"audio/flac".equals(in.response().contentType()) || !file.sha256().equals(copyAndDigest(in, OutputStream.nullOutputStream(), file.sizeBytes()))) {
+            if (in.response().contentLength() == null || in.response().contentLength() != file.sizeBytes() || !file.format().contentType().equals(in.response().contentType()) || !file.sha256().equals(copyAndDigest(in, OutputStream.nullOutputStream(), file.sizeBytes()))) {
                 if (existed) throw invalid();
                 throw unavailable();
             }
@@ -137,47 +135,6 @@ public final class S3WorkerStore implements WorkerStore, AutoCloseable {
         }
         if (total != expected) throw invalid();
         return HexFormat.of().formatHex(digest.digest());
-    }
-    private void probe(Path file, int durationMs) {
-        Process process;
-        try {
-            process = new ProcessBuilder(ffprobe, "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", "flac", "-show_entries", "format=format_name,duration:stream=codec_type,codec_name,sample_rate,channels,bits_per_raw_sample", "-of", "json", file.toAbsolutePath().toString()).redirectErrorStream(true).start();
-        } catch (IOException e) { throw unavailable(); }
-        var output = new FutureTask<byte[]>(() -> {
-            try (var in = process.getInputStream(); var out = new ByteArrayOutputStream()) {
-                byte[] buf = new byte[4096]; int n;
-                while ((n = in.read(buf)) != -1) { if (out.size() + n > 65536) throw new IOException(); out.write(buf, 0, n); }
-                return out.toByteArray();
-            }
-        });
-        Thread.ofVirtual().start(output);
-        try {
-            if (!process.waitFor(10, TimeUnit.SECONDS)) throw unavailable();
-            byte[] bytes = output.get(2, TimeUnit.SECONDS);
-            if (process.exitValue() != 0) throw invalid();
-            var root = json.readTree(bytes); var format = root.path("format");
-            int actualDuration;
-            try { actualDuration = AudioDuration.milliseconds(format.path("duration").asText()); }
-            catch (IllegalArgumentException | ArithmeticException e) { throw invalid(); }
-            if (!"flac".equals(format.path("format_name").asText()) || actualDuration != durationMs) throw invalid();
-            int count = 0;
-            for (var s : root.path("streams")) {
-                if (!"audio".equals(s.path("codec_type").asText()) || !"flac".equals(s.path("codec_name").asText()) || !"44100".equals(s.path("sample_rate").asText()) || s.path("channels").asInt() != 2 || !"16".equals(s.path("bits_per_raw_sample").asText())) throw invalid();
-                count++;
-            }
-            if (count != 1) throw invalid();
-        } catch (BusinessException e) { throw e; }
-        catch (Exception e) { if (e instanceof InterruptedException) Thread.currentThread().interrupt(); throw unavailable(); }
-        finally {
-            process.descendants().forEach(ProcessHandle::destroyForcibly);
-            if (process.isAlive()) process.destroyForcibly();
-            output.cancel(true);
-            Thread.ofVirtual().start(() -> {
-                try { process.getInputStream().close(); } catch (IOException ignored) {}
-                try { process.getOutputStream().close(); } catch (IOException ignored) {}
-                try { process.getErrorStream().close(); } catch (IOException ignored) {}
-            });
-        }
     }
     public void close() { resources.close(); }
     private static void remove(Path p) { if (p != null) try { Files.deleteIfExists(p); } catch (IOException ignored) {} }

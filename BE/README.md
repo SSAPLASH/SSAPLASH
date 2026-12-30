@@ -1036,7 +1036,7 @@ FE 리듬게임 레인(`LANE_PADS`)은 아직 `HIHAT_PEDAL`을 그리지 않는�
 
 원본 `midi-original/{userId}/{songId}/{uuid}.mid`는 비공개 비버전 `airdrum-midi-originals`에 보관한다. `MIDI_STORAGE_ENABLED`, `MIDI_STORAGE_ENDPOINT`, `MIDI_STORAGE_REGION`, `MIDI_STORAGE_BUCKET`, `MIDI_STORAGE_ACCESS_KEY`, `MIDI_STORAGE_SECRET_KEY`, `MIDI_STORAGE_PRIVATE_BUCKET_CONFIRMED`를 설정한다. 기본 비활성이고 비공개 버킷 확인 없이 활성화하지 않는다. 원본 접수는 조건부 PUT·HEAD·원본 GET 해시 확인에 합계 5초, 접수 임대에 30초를 사용하며 실패 시 503이다. 삭제·탈퇴 시 원본과 반주를 정리하고 지연 PUT은 마지막 쓰기 가능 시점 이후 24시간 동안 재확인한다. 그보다 늦게 완료되는 저장소 쓰기는 지원 범위 밖이다.
 
-독립 `midi-worker.jar`는 1작업씩 2초마다 큐를 확인한다. 임대 60초, 갱신 10초, 시도 전체 300초, 최대 3회(5초·30초 대기), 대기 최대 24시간이다. 작업당 임시 공간 1GiB와 결과 384MiB를 제한한다. 고정 템포 MIDI의 이벤트를 채보 시간에 0.1ms 간격으로 배치하고, FluidSynth가 채널 10을 제외한 파트를 합성한다. 출력은 시작 무음을 유지한 FLAC 16bit·44.1kHz·스테레오이며 끝부분만 잘라내거나 무음으로 채워 샘플 수를 맞춘다. 재합성 성공은 새 키로 교체하고 기존 키는 최대 서명 URL 10분과 다운로드 여유 2분이 지난 뒤 정리한다. 이미 발급된 URL의 전체 재생 완료를 보장하지는 않는다.
+독립 `midi-worker.jar`는 1작업씩 2초마다 큐를 확인한다. 임대 60초, 갱신 10초, 시도 전체 300초, 최대 3회(5초·30초 대기), 대기 최대 24시간이다. 작업당 임시 공간 1GiB와 결과 384MiB를 제한한다. 고정 템포 MIDI의 이벤트를 채보 시간에 0.1ms 간격으로 배치하고, FluidSynth가 채널 10을 제외한 파트를 합성한다. 출력은 시작 무음을 유지한 Ogg Opus 48kHz·스테레오·160kbps이며 끝부분만 잘라내거나 무음으로 채워 곡 길이에 맞춘다. 형식과 길이(±100ms)는 채보 워커의 Opus 반주와 같은 검사를 쓴다. 재합성 성공은 새 키로 교체하고 기존 키는 최대 서명 URL 10분과 다운로드 여유 2분이 지난 뒤 정리한다. 이미 발급된 URL의 전체 재생 완료를 보장하지는 않는다.
 
 합성·인코딩 프로세스가 0이 아닌 코드로 끝나거나 입력·출력 검증에 실패하면 영구 실패로 처리한다. 임대·시간 초과와 저장소 등 일시 I/O 장애는 남은 횟수 안에서 재시도한다.
 
@@ -1056,6 +1056,28 @@ GRANT USAGE, SELECT ON SEQUENCE midi_accompaniment_jobs_id_seq, file_cleanup_tas
 ```
 
 운영 재합성은 실행 이미지를 같은 설정으로 띄워 `--resynthesize songId [songId ...]`를 실행하면 dry-run이고, `--resynthesize --apply songId [songId ...]`에서만 지정한 곡을 큐에 넣는다. 원본 무결성·회원·곡·드럼 외 노트와 활성 작업을 확인한다. 사용자는 `POST /api/v1/songs/{songId}/accompaniment/retry`로 본인 MIDI 반주의 최종 실패를 재시도할 수 있다. 본문 없이 Bearer 인증을 사용하며 등록 성공은 빈 202다. 키가 없고 최신 합성 작업이 FAILED이며 ACCEPTED 원본·최신 HARD timing·드럼 외 노트가 있어야 한다. 큐 등록 뒤 목록·상세의 `accompanimentStatus`를 확인한다. 타인·삭제 곡은 404 `SONG_NOT_FOUND`, 대상이 아니거나 중복 요청이면 409 `MIDI_RETRY_UNAVAILABLE`, 저장소 장애는 503 `MIDI_STORAGE_UNAVAILABLE`이다. 기존 반주 교체와 AUDIO 재시도는 지원하지 않는다.
+
+#### 기존 반주를 Opus로 변환 (422번 배포 뒤)
+
+이미 저장된 FLAC 반주를 Ogg Opus(48kHz·스테레오·160kbps)로 바꾸는 운영자용 일회성 명령이다. `midi-worker` 이미지를 같은 설정으로 띄워 실행하며, API 컨테이너 안에서 돌리지 않는다. 기본은 대상만 출력하는 dry-run이다. 422번(Opus 반주 허용)이 배포된 뒤에만 `--apply`를 쓴다. 이전 BE는 `.ogg` 키를 거절해 그 곡의 반주를 열지 못한다.
+
+```sh
+# Infra 폴더에서 실행. 대상 확인 → 1곡 → 전체 순서로 진행한다.
+docker compose --profile midi-worker run --rm midi-worker --convert-accompaniment
+docker compose --profile midi-worker run --rm midi-worker --convert-accompaniment --apply --limit 1
+docker compose --profile midi-worker run --rm midi-worker --convert-accompaniment --apply
+```
+
+- 대상은 상태가 `READY`이고 반주 키가 `.flac`으로 끝나는 곡이다. AUDIO·MIDI·BUILTIN을 모두 포함한다. `--song-id ID`(여러 번 가능)와 `--limit N`으로 줄일 수 있다.
+- 한 곡씩 FLAC을 받아 변환하고, 형식과 길이(원본 파일과 ±100ms)를 확인한 뒤 새 UUID 키로 저장한다. 변환 중 반주가 바뀌거나 곡이 삭제되면 `SKIPPED`로 남기고 새 파일을 정리한다. 오류가 난 곡은 기존 반주를 그대로 쓴다.
+- 이미 바꾼 곡은 대상에서 빠지므로 중간에 멈춰도 같은 명령을 다시 실행하면 된다. 실패한 곡이 있으면 종료 코드는 1, 인자가 잘못되면 2다.
+- 옛 FLAC은 14일 뒤 정리 작업이 지운다. 곡을 삭제하거나 회원이 탈퇴하면 14일을 기다리지 않는다. 원본 음원은 분리 뒤 지워지므로 FLAC이 지워지면 무손실 반주는 복구할 수 없다.
+- 출력의 `옛 키 -> 새 키`를 보관해 두면 14일 안에 다음 SQL로 되돌릴 수 있다. 되돌린 곡의 FLAC은 정리 작업이 지우지 않는다.
+
+```sql
+UPDATE songs SET accompaniment_key='옛 키', updated_at=clock_timestamp()
+WHERE id=곡ID AND accompaniment_key='새 키' AND deleted_at IS NULL;
+```
 
 워커 이미지는 Ubuntu Jammy의 [FluidSynth 2.2.5-1](https://packages.ubuntu.com/jammy/fluidsynth), [FluidR3 GM 3.1-5.3](https://packages.ubuntu.com/source/jammy/fluid-soundfont), [FFmpeg 7:4.4.2-0ubuntu0.22.04.1](https://packages.ubuntu.com/jammy-updates/ffmpeg)을 사용하며 SoundFont SHA-256 `74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0`를 빌드·시작 시 확인한다. FluidSynth는 LGPL, FluidR3 GM은 MIT이며 이미지에 패키지 저작권 고지가 포함된다. 로컬 2.4.6 실측을 운영 2.2.5의 성능 보장으로 해석하지 않는다.
 
@@ -1315,7 +1337,7 @@ REC-001. 자유·리듬·박자·악보 모드에서 녹음한 타격 시퀀스(
 
 `/internal/v1/chart-jobs/`는 HTTPS Nginx에서 지정한 AI 워커 IP `222.107.238.74`만 접근할 수 있다. 그 밖의 `/internal/`은 404이며 HTTP의 `/internal/`도 404다. Nginx 요청 본문 한도는 8 MiB이고 BE 결과 JSON 한도는 5 MiB다. 사용자 access JWT는 사용할 수 없다. `CHART_WORKER_CREDENTIALS`에 `worker1=토큰,worker2=토큰` 형태로 등록하며 각 토큰은 UTF-8 32바이트 이상이고 서로 달라야 한다. 빈 설정은 모든 요청을 401로 거부한다. 값에는 쉼표를 쓰지 않고 충분한 난수로 생성해 비밀 관리 경로로 주입한다. 워커는 자기 토큰을 Bearer로 전송한다. 전송 경로를 TLS 또는 이에 준하는 보호된 내부 연결로 구성한다. 토큰·서명 URL을 로그에 남기지 않는다. Nginx는 해당 워커 API와 서명 URL 경로의 접근·오류 로그를 끄며 BE·저장소 메트릭으로 진단한다.
 
-`AUDIO_STORAGE_PUBLIC_ENDPOINT`는 AI 워커가 접근할 수 있는 S3 주소다. 일반 설정의 기본은 BE 내부 음원 endpoint이며 Infra Compose에서는 `OBJECT_STORAGE_PUBLIC_URL`을 기본으로 사용한다. 외부 GPU에서는 `https://k15a307.p.ssafy.io`처럼 워커가 접근 가능한 공개 주소를 사용한다. BE의 내부 저장소 endpoint는 그대로 유지한다. 워커용 임시 음원 버킷과 반주 버킷은 비공개·비버전이어야 한다. 최종 반주 쓰기 자격증명은 기본적으로 `AUDIO_STORAGE_ACCESS_KEY/SECRET_KEY`이며 필요하면 `WORKER_STORAGE_ACCOMPANIMENT_WRITE_ACCESS_KEY/SECRET_KEY`로 별도 지정한다. 최종 반주와 드럼 체크포인트 생성에 S3 조건부 PUT(`If-None-Match: *`) 지원이 필요하다. SeaweedFS의 서명된 청크 처리 호환을 위해 음원·워커 쓰기 클라이언트는 청크 인코딩을 끄되 SDK의 기본 CRC32 요청 체크섬은 유지한다. `WORKER_STORAGE_URL_TTL`은 1~10분이며 기본 10분이다. 음원 다운로드와 FLAC 검증에 `ffprobe`가 필요하다.
+`AUDIO_STORAGE_PUBLIC_ENDPOINT`는 AI 워커가 접근할 수 있는 S3 주소다. 일반 설정의 기본은 BE 내부 음원 endpoint이며 Infra Compose에서는 `OBJECT_STORAGE_PUBLIC_URL`을 기본으로 사용한다. 외부 GPU에서는 `https://k15a307.p.ssafy.io`처럼 워커가 접근 가능한 공개 주소를 사용한다. BE의 내부 저장소 endpoint는 그대로 유지한다. 워커용 임시 음원 버킷과 반주 버킷은 비공개·비버전이어야 한다. 최종 반주 쓰기 자격증명은 기본적으로 `AUDIO_STORAGE_ACCESS_KEY/SECRET_KEY`이며 필요하면 `WORKER_STORAGE_ACCOMPANIMENT_WRITE_ACCESS_KEY/SECRET_KEY`로 별도 지정한다. 최종 반주와 드럼 체크포인트 생성에 S3 조건부 PUT(`If-None-Match: *`) 지원이 필요하다. SeaweedFS의 서명된 청크 처리 호환을 위해 음원·워커 쓰기 클라이언트는 청크 인코딩을 끄되 SDK의 기본 CRC32 요청 체크섬은 유지한다. `WORKER_STORAGE_URL_TTL`은 1~10분이며 기본 10분이다. 음원 다운로드와 FLAC·Opus 검증에 `ffprobe`가 필요하다.
 
 반주 쓰기 자격증명에는 반주 버킷의 `s3:GetBucketVersioning`과 반주 객체의 `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` 권한이 필요하다. 반주 승격·공용 반주 업로드·정리 조회·삭제 전에 매번 버전 상태를 확인하며, 버전 상태가 미기재이거나 비어 있는 버킷만 허용한다(공백도 빈 상태로 취급한다). `Enabled`, `Suspended` 및 알 수 없는 비공백 상태는 거절한다. 조회 권한 부족·저장소 장애도 작업 실패로 처리하고 정리는 기존 방식대로 재시도한다. 상태 확인과 객체 작업은 원자적이지 않으므로 운영자가 버킷의 버전 설정을 변경하지 않도록 관리해야 한다. 서비스는 버전 상태를 바꾸거나 기존 버전 객체를 삭제하지 않으며 상태 변경 권한이 필요 없다. 자격증명·서명 URL·저장소 오류 원문을 로그에 남기지 않는다.
 
@@ -1323,8 +1345,8 @@ REC-001. 자유·리듬·박자·악보 모드에서 녹음한 타격 시퀀스(
 | --- | --- |
 | `POST /claim` | `workerId`, UUID `claimRequestId`. 배정은 200, 대기 작업 없음은 204. `input.durationMs`는 BE가 원곡 접수 때 저장한 길이이며 SOURCE_AUDIO와 DRUM_STEM 모두 같은 값이다. 같은 요청 ID의 유효 배정은 복구되며 만료된 ID는 409다. |
 | `POST /{jobId}/heartbeat` | `attemptId`, 증가하는 `eventSeq`, `progress`. 분리 0~49, 채보 50~99. 중복·이전 순번은 임대를 연장하지 않는다. |
-| `POST /{jobId}/file-access` | `attemptId`, `files` 배열. 분리 입력은 `{role: SOURCE_AUDIO, fileId: 배정 input.fileId}`, 분리 출력은 `DRUM_STEM`·`ACCOMPANIMENT`이며 각 파일의 `sizeBytes`를 지정한다. fileId 생략 시 각 시도에 하나씩 발급한다. 채보 입력은 `{role: DRUM_STEM, fileId: 배정 input.fileId}`. 응답은 역할·fileId·GET/PUT·URL·만료시각이다. PUT 시 `Content-Type: audio/flac`과 지정한 `Content-Length`를 사용한다. |
-| `POST /{jobId}/results/separation` | 공통 결과 봉투와 `drumStem`, `accompaniment` manifest, `durationMs`, `audioTimeOrigin`, `model`, `metrics`를 제출한다. 분리 파일은 FLAC 16비트·44,100Hz·스테레오, 시간축은 `SOURCE_START`다. |
+| `POST /{jobId}/file-access` | `attemptId`, `files` 배열. 분리 입력은 `{role: SOURCE_AUDIO, fileId: 배정 input.fileId}`, 분리 출력은 `DRUM_STEM`·`ACCOMPANIMENT`이며 각 파일의 `sizeBytes`를 지정한다. fileId 생략 시 각 시도에 하나씩 발급한다. 채보 입력은 `{role: DRUM_STEM, fileId: 배정 input.fileId}`. 응답은 역할·fileId·GET/PUT·URL·만료시각이다. 출력 항목의 선택 필드 `contentType`은 `DRUM_STEM`이면 `audio/flac`, `ACCOMPANIMENT`이면 `audio/flac`·`audio/ogg`(Ogg Opus)를 허용하고 생략하면 `audio/flac`이다. 다른 값은 400, 재발급 때 처음과 다른 형식은 409로 거절한다. PUT 시 이 형식을 `Content-Type`으로 쓰고 지정한 `Content-Length`를 사용한다. |
+| `POST /{jobId}/results/separation` | 공통 결과 봉투와 `drumStem`, `accompaniment` manifest, `durationMs`, `audioTimeOrigin`, `model`, `metrics`를 제출한다. 분리 파일은 FLAC 16비트·44,100Hz·스테레오이고 반주는 Ogg Opus 48,000Hz·스테레오(오디오 스트림 1개)도 받는다. 시간축은 `SOURCE_START`다. |
 | `POST /{jobId}/results/transcription` | 같은 봉투 안에 schemaVersion 1·NORMAL 채보 하나를 제출한다. `generator`는 `ADT_MODEL`, `generatorVersion`은 1~50자, `metrics`는 객체다. 각 채보는 `difficulty`, `notes`, `timing`, `notationStatus`를 가지며 신규 `sheetPages`는 허용하지 않는다. |
 | `POST /{jobId}/failure` | `attemptId`, `eventSeq`, `stage`, `code`, `retryable`, 200자 이내 단일 행 `summary`, 선택 `reason`. `reason`의 허용값은 `SOURCE_INVALID`, `NOT_TRANSCRIBABLE`, `GPU_OUT_OF_MEMORY`, `INTERNAL_ERROR`이며 생략·null을 허용하고 다른 값은 400으로 거절한다. `INPUT_INVALID`, `MODEL_FAILED`, `OUTPUT_INVALID` 중 `MODEL_FAILED`만 재시도 가능 보고를 허용하며 AI는 GPU OOM일 때만 true를 보낸다. 진단 원문은 저장하지 않는다. |
 
@@ -1343,9 +1365,9 @@ claim의 `input` 예시(파일 ID·크기·해시는 설명용):
 }
 ```
 
-`contractVersion`은 1을 유지하며 `durationMs`는 추가 필드다. 같은 claim 재조회에서 분리 인수 후 또는 새 시도의 재배정으로 `DRUM_STEM`을 받더라도 원곡 기준 길이는 같다. BE는 입력·분리 출력의 ffprobe `format.duration` 초 문자열을 십진수로 읽고 1000을 곱해 올림한 정수 ms를 비교한다. 기존에 저장된 원곡 길이는 재계산하지 않는다. MP3의 보고 길이는 ffprobe 버전이나 디코더에 따라 다를 수 있으므로 워커는 직접 측정한 길이 대신 배정받은 값을 기준으로 사용한다. 양수·600초 이하만 허용하고 분리 결과의 `durationMs`와 두 FLAC 길이는 이 값과 같아야 한다. 워커는 44,100Hz 출력의 기준 샘플 수를 `floor(durationMs * 44100 / 1000)` 정수 연산으로 정하고, 필요한 경우 끝에서만 자르거나 무음을 채울 수 있다. 시작점을 바꾸거나 추정 지연을 `timeMs`·offset에 더하지 않는다. 이는 길이 일치를 위한 권장 방식이며 BE가 특정 샘플 수 자체를 강제하지는 않는다.
+`contractVersion`은 1을 유지하며 `durationMs`는 추가 필드다. 같은 claim 재조회에서 분리 인수 후 또는 새 시도의 재배정으로 `DRUM_STEM`을 받더라도 원곡 기준 길이는 같다. BE는 입력·분리 출력의 ffprobe `format.duration` 초 문자열을 십진수로 읽고 1000을 곱해 올림한 정수 ms를 비교한다. 기존에 저장된 원곡 길이는 재계산하지 않는다. MP3의 보고 길이는 ffprobe 버전이나 디코더에 따라 다를 수 있으므로 워커는 직접 측정한 길이 대신 배정받은 값을 기준으로 사용한다. 양수·600초 이하만 허용하고 분리 결과의 `durationMs`와 FLAC 길이는 이 값과 같아야 한다. Opus 반주는 프레임 단위와 pre-skip 때문에 파일 길이가 이 값과 ±100ms까지 다를 수 있다. 워커는 44,100Hz 출력의 기준 샘플 수를 `floor(durationMs * 44100 / 1000)` 정수 연산으로 정하고, 필요한 경우 끝에서만 자르거나 무음을 채울 수 있다. 시작점을 바꾸거나 추정 지연을 `timeMs`·offset에 더하지 않는다. 이는 길이 일치를 위한 권장 방식이며 BE가 특정 샘플 수 자체를 강제하지는 않는다.
 
-manifest는 발급된 `fileId`, `contentType: audio/flac`, 양수 `sizeBytes`, 소문자 SHA-256 `sha256`을 포함한다. 분리 파일 한 개의 상한은 128MiB로, 사용자 입력 50MiB와 별개다. metrics에는 `loadMs`, `separateMs`, `peakVramMb`, `peakRamMb`를 사용하며 메모리 필드는 null을 허용하고 MB는 1,000,000바이트다. `model.name`은 `bs_roformer_sw`, version은 가중치 파일명·`@`·설정 해시 소문자 12자리다. 반주와 체크포인트는 검증된 바이트로 별도 불변 키에 저장한다. 파일 업로드나 외부 검사 중 DB 잠금을 유지하지 않는다.
+manifest는 발급된 `fileId`, 발급 때와 같은 `contentType`, 양수 `sizeBytes`, 소문자 SHA-256 `sha256`을 포함한다. 분리 파일 한 개의 상한은 128MiB로, 사용자 입력 50MiB와 별개다. metrics에는 `loadMs`, `separateMs`, `peakVramMb`, `peakRamMb`를 사용하며 메모리 필드는 null을 허용하고 MB는 1,000,000바이트다. `model.name`은 `bs_roformer_sw`, version은 가중치 파일명·`@`·설정 해시 소문자 12자리다. 반주와 체크포인트는 검증된 바이트로 별도 불변 키에 저장한다. 파일 업로드나 외부 검사 중 DB 잠금을 유지하지 않는다.
 
 결과 봉투는 `contractVersion: 1`, `jobId`, `attemptId`, UUID `resultId`, 소문자 `payloadHash`, `result`다. `payloadHash`는 **result 객체만** 다음 규칙으로 정규화한 UTF-8 바이트의 SHA-256이다. 객체 키는 Java 문자열의 UTF-16 코드 단위 사전순으로 정렬하고 배열 순서는 유지한다. 공백 없이 JSON을 쓰며 문자열은 Jackson의 일반 JSON 이스케이프(제어 문자·역슬래시·따옴표 이스케이프, 그 외 유니코드 그대로)를 쓴다. 숫자는 십진수 값의 후행 0을 없애고 지수 표기 없이 쓰며 모든 0은 `0`이다. null·true·false는 그대로 쓴다. 중복 키, JSON 후행 데이터, 24단계 초과 중첩 및 과도한 숫자는 거부한다. 예를 들어 입력 result `{"b":[true,null],"a":1.00}`의 정규 바이트는 `{"a":1,"b":[true,null]}`다. 원래 바이트 전체나 envelope의 해시가 아니다.
 

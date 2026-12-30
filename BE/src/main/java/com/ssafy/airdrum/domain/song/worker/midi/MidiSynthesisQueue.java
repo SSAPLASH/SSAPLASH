@@ -93,7 +93,7 @@ public class MidiSynthesisQueue {
     public String reserveOutput(Claim c) {
         return tx.execute(s -> {
             if (!lockCurrent(c)) return null;
-            String key="accompaniment/"+c.song()+"/"+c.attempt()+"/"+UUID.randomUUID()+".flac";
+            String key="accompaniment/"+c.song()+"/"+c.attempt()+"/"+UUID.randomUUID()+".ogg";
             keys.accompaniment(c.song(),key);
             db.update("""
                     INSERT INTO file_cleanup_tasks(object_key,file_role,user_id,midi_job_id,midi_attempt_id,next_attempt_at,midi_recheck_until)

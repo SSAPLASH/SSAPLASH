@@ -182,7 +182,7 @@ be-midi-render-test:
     - PREPARE_AUDIO_FFMPEG=true; export PREPARE_AUDIO_FFMPEG; . ./scripts/Prepare-AudioProbe.sh
     - . ./scripts/Prepare-MidiRenderer.sh
     - MIDI_TEST_FFMPEG="$AUDIO_FFMPEG_PATH"; MIDI_TEST_FFPROBE="$AUDIO_FFPROBE_PATH"; export MIDI_TEST_FFMPEG MIDI_TEST_FFPROBE
-    - ./gradlew --no-daemon --build-cache test --tests '*MidiRendererIntegrationTest'
+    - ./gradlew --no-daemon --build-cache test --tests '*MidiRendererIntegrationTest' --tests '*AccompanimentConversionIntegrationTest'
   artifacts:
     when: always
     reports:
