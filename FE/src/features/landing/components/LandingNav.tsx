@@ -1,15 +1,17 @@
 // 상단 바: 로고(워드마크 이미지)·앵커·로그인 버튼. 스크롤이 조금 내려가면 반투명 배경이 깔린다.
 import { useEffect, useState } from 'react';
-import { NAV_LINKS } from './landingContent';
+import { MEMBER_START, NAV_LINKS } from './landingContent';
 
 interface Props {
   /** false면 로그인 버튼 자리를 비운다(로그인 확인 중) */
   showLogin: boolean;
+  /** 로그인한 회원이면 로그인 대신 앱으로 돌아가는 버튼을 보인다 */
+  member: boolean;
   onStart: () => void;
   onNavigate: (sceneId: string) => void;
 }
 
-export function LandingNav({ showLogin, onStart, onNavigate }: Props) {
+export function LandingNav({ showLogin, member, onStart, onNavigate }: Props) {
   const [solid, setSolid] = useState(false);
 
   useEffect(() => {
@@ -37,9 +39,9 @@ export function LandingNav({ showLogin, onStart, onNavigate }: Props) {
           </a>
         ))}
       </nav>
-      {showLogin ? (
+      {showLogin || member ? (
         <button type="button" className="lp-pill" onClick={onStart}>
-          로그인
+          {member ? MEMBER_START : '로그인'}
         </button>
       ) : (
         <span className="lp-nav-slot" aria-hidden="true" />

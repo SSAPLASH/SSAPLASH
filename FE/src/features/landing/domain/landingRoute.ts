@@ -22,6 +22,11 @@ export function modeForRoute(path: string): LandingRouteMode | null {
   return null;
 }
 
+/** 로그인한 회원에게도 랜딩을 보여 주는 주소(사이드바 「서비스 소개」)인지 */
+export function isIntroPath(pathname: string): boolean {
+  return pathname === '/welcome';
+}
+
 export type LandingDialogKind = 'none' | 'login' | 'signup';
 
 /** 주소 → 랜딩 위에 열 팝업 종류 */
