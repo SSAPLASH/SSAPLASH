@@ -3,7 +3,7 @@
 import { playbackPosition, zeroPerfMs } from '@/domain/time/accompanimentClock';
 import type { AudioEngine } from './AudioEngine';
 import { accompanimentCache, accompanimentKey } from './accompanimentCache';
-import { downloadBytes } from './downloadBytes';
+import { loadAccompanimentBytes } from './accompanimentDownload';
 
 export type AccompanimentState = 'idle' | 'loading' | 'ready' | 'playing' | 'paused' | 'error';
 
@@ -64,14 +64,10 @@ export class Accompaniment {
     this.stop();
     this._state = 'loading';
     try {
-      let data = accompanimentCache.get(url);
-      if (!data) {
-        data = await downloadBytes(url, {
-          signal,
-          onProgress: (loaded, total) => onProgress?.({ phase: 'download', loaded, total }),
-        });
-        accompanimentCache.set(url, data);
-      }
+      const data = await loadAccompanimentBytes(url, {
+        signal,
+        onProgress: (loaded, total) => onProgress?.({ phase: 'download', loaded, total }),
+      });
       onProgress?.({ phase: 'decode' });
       const ctx = this.engine.context ?? (await this.engine.ensure());
       // decodeAudioData가 넘긴 버퍼를 비우므로 사본을 준다. 못 푸는 파일은 다시 받게 지운다
