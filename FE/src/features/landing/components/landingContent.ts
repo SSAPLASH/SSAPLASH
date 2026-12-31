@@ -47,10 +47,9 @@ export const LANDING_MODES: readonly LandingMode[] = [
 export const HERO_PHOTO = '/landing/hero.jpg';
 
 export const HERO_COPY = {
-  eyebrow: '에어드럼 리듬 게임',
+  eyebrow: '에어드럼 서비스',
   title: 'SSAPLASH',
   slogan: '드럼 없이 시작하는 나의 첫 드럼',
-  sub: '센서 스틱 두 개면 충분합니다.',
 };
 
 export const CUE_LABEL = {
@@ -106,6 +105,9 @@ export const RESULT_STATS = [
   { cls: 'dist', key: '판정 분포', value: '빠름 · 늦음' },
   { cls: 'weak', key: '약점 마디', value: '악보로 표시' },
 ] as const;
+
+/** 로그인한 회원에게 보이는 시작 버튼(헤더·CTA) */
+export const MEMBER_START = '연습하러 가기';
 
 export const CTA_COPY = {
   title: ['지금,', '스틱을 들어 보세요.'],

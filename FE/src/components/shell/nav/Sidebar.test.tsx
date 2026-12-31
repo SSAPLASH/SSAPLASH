@@ -41,6 +41,17 @@ describe('Sidebar 현재 위치 표시', () => {
   });
 });
 
+describe('Sidebar 하단 메뉴', () => {
+  it('「서비스 소개」가 「설정」 바로 위에 있고 /welcome으로 간다', () => {
+    const { container } = view('/free');
+    const links = [...container.querySelectorAll('.side-footer a')];
+    expect(links.map((a) => [a.getAttribute('aria-label'), a.getAttribute('href')])).toEqual([
+      ['서비스 소개', '/welcome'],
+      ['설정', '/settings'],
+    ]);
+  });
+});
+
 describe('Sidebar 미리 받기 (설계 TECH-351)', () => {
   it('hover 100ms 뒤·포커스 즉시 그 메뉴 경로를 미리 받고, 100ms 전에 떠나면 받지 않는다', () => {
     const onPrefetch = vi.fn();

@@ -16,23 +16,34 @@ export const fillClip = (f: number): string => `inset(0 ${(1 - f) * 100}% 0 0)`;
 export interface HeroValues {
   photoScale: number;
   innerOpacity: number;
+  /** 글자 묶음의 세로 이동. 화면 높이에 대한 비율(vh 숫자) */
   innerY: number;
   innerScale: number;
-  wipeClip: string;
+  /** 대각선 면의 세로 위치. 면 자신의 높이에 대한 비율(%). 100이면 화면 아래, 0이면 다 덮은 자리 */
+  wipeY: number;
 }
 
-// 시안 1장 히어로: 사진 확대, 글자 사라짐, 대각선 면이 아래에서 올라와 덮음.
+/** 히어로 대각선 면의 양 끝 높이 차(화면 높이 %). landing.css의 .lp-wipe 크기·모양과 맞춘다 */
+const WIPE_SLANT = 22;
+
+/** 히어로 대각선 면의 왼쪽·오른쪽 윗변 위치(화면 높이 %). 100 이상이면 화면 아래, 0 이하면 화면 위다 */
+export function heroWipeEdge(p: number): { left: number; right: number } {
+  const left = (1 - span(p, 0.15, 0.95)) * (100 + WIPE_SLANT);
+  return { left, right: left - WIPE_SLANT };
+}
+
+// 1장 히어로: 사진 확대, 글자가 올라가며 사라짐, 대각선 면이 아래에서 올라와 덮음.
+// 시안의 가속·감속 곡선은 면이 멈춤 → 스크롤의 4배 속도 → 멈춤으로 움직여 버벅이는 것처럼 보였다(S15P31A307-427).
+// 글자와 면을 스크롤에 비례해 움직이고 구간을 겹쳐, 스크롤하는 동안 늘 무언가가 비슷한 속도로 움직이게 한다.
 export function heroValues(p: number): HeroValues {
-  const fade = span(p, 0, 0.38);
-  const w = easeInOutCubic(span(p, 0.18, 1));
-  const L = 120 - w * 150;
-  const R = L - 22;
+  const rise = span(p, 0, 0.5);
+  const fade = span(p, 0.05, 0.5);
   return {
     photoScale: 1.06 + p * 0.14,
     innerOpacity: 1 - fade,
-    innerY: -fade * 60,
-    innerScale: 1 - fade * 0.04,
-    wipeClip: `polygon(0 ${L}%, 100% ${R}%, 100% 120%, 0 120%)`,
+    innerY: -rise * 35,
+    innerScale: 1 - rise * 0.04,
+    wipeY: (heroWipeEdge(p).left / (100 + WIPE_SLANT)) * 100,
   };
 }
 
