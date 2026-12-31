@@ -47,10 +47,9 @@ export const LANDING_MODES: readonly LandingMode[] = [
 export const HERO_PHOTO = '/landing/hero.jpg';
 
 export const HERO_COPY = {
-  eyebrow: '에어드럼 리듬 게임',
+  eyebrow: '에어드럼 서비스',
   title: 'SSAPLASH',
   slogan: '드럼 없이 시작하는 나의 첫 드럼',
-  sub: '센서 스틱 두 개면 충분합니다.',
 };
 
 export const CUE_LABEL = {
