@@ -63,6 +63,14 @@ export function AppShell({ authRequired }: Props) {
     const met = useLive.getState().metronome;
     if (met.playing && !met.locked) metronome.stop();
   }, [showDock]);
+  // 셸 밖 화면(서비스 소개 /welcome)으로 나가면 위 효과가 돌기 전에 셸이 사라지므로 여기서 멈춘다
+  useEffect(
+    () => () => {
+      const met = useLive.getState().metronome;
+      if (met.playing && !met.locked) metronome.stop();
+    },
+    [],
+  );
   const workareaRef = useRef<HTMLDivElement>(null);
   const routeRef = useRef<HTMLDivElement>(null);
   const lastPath = useRef(pathname);

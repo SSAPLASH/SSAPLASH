@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { UserMe } from '@/domain/account/auth';
 import { SIGNUP_TERMS } from '@/domain/account/signupTerms';
+import { useRecordingStore } from '@/runtime/recordingStore';
 import { useAuth } from '@/store/authStore';
 import { LandingPage } from './LandingPage';
 
@@ -155,8 +156,80 @@ describe('로그인 상태', () => {
   });
 });
 
+describe('로그인 상태의 /welcome (서비스 소개)', () => {
+  beforeEach(() => useAuth.setState({ status: 'authenticated', user: USER }));
+
+  it('랜딩이 보이고 로그인 버튼 대신 「연습하러 가기」가 /free로 보낸다', async () => {
+    const user = userEvent.setup();
+    setup('/welcome');
+    expect(where()).toBe('/welcome');
+    expect(screen.queryAllByRole('button', { name: /로그인/ })).toHaveLength(0);
+    const starts = screen.getAllByRole('button', { name: '연습하러 가기' });
+    expect(starts).toHaveLength(2);
+    await user.click(starts[0]);
+    expect(where()).toBe('/free');
+  });
+
+  it('모드 카드는 팝업 없이 바로 그 화면으로 간다', async () => {
+    const user = userEvent.setup();
+    setup('/welcome');
+    await user.click(screen.getAllByRole('button', { name: '악보 모드로 시작' })[0]);
+    expect(where()).toBe('/sheet');
+  });
+
+  it('저장하지 않은 녹음이 있으면 저장 창이 뜨고, 버리면 닫힌다', async () => {
+    const initial = useRecordingStore.getState();
+    useRecordingStore.setState({
+      phase: 'pendingSave',
+      stopReason: 'leave',
+      pending: {
+        mode: 'FREE',
+        defaultTitle: '자유 연습 녹음',
+        songTitle: null,
+        hits: [],
+        hasSensor: false,
+        startedAt: new Date('2026-12-30T05:00:00Z'),
+        baseDurationMs: 1000,
+        clientKey: 'k1',
+        playId: null,
+        body: null,
+      },
+    });
+    try {
+      const user = userEvent.setup();
+      setup('/welcome');
+      expect(dialog()).toBeTruthy();
+      expect(screen.getByDisplayValue('자유 연습 녹음')).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: '버리기' }));
+      expect(dialog()).toBeNull();
+      expect(where()).toBe('/welcome');
+    } finally {
+      useRecordingStore.setState(initial, true);
+    }
+  });
+
+  it('열 때와 떠날 때 창 스크롤을 맨 위로 옮긴다', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    try {
+      const user = userEvent.setup();
+      setup('/welcome');
+      expect(scrollTo).toHaveBeenCalledWith(0, 0);
+      scrollTo.mockClear();
+      await user.click(screen.getAllByRole('button', { name: '연습하러 가기' })[0]);
+      expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    } finally {
+      scrollTo.mockRestore();
+    }
+  });
+});
+
 describe('가입 동의가 필요한 회원', () => {
   beforeEach(() => useAuth.setState({ status: 'authenticated', user: NEW_USER }));
+
+  it('/welcome도 /signup으로 간다', async () => {
+    setup('/welcome');
+    await waitFor(() => expect(where()).toBe('/signup'));
+  });
 
   it('/는 /signup으로 간다', async () => {
     setup('/');

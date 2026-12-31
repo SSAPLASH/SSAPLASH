@@ -1,14 +1,16 @@
 // 7 시작하기 + 푸터. 제목·버튼·링크는 화면에 들어오면 떠오른다(reveal).
 import { useRef } from 'react';
-import { CTA_COPY, FOOTER_COPY } from './landingContent';
+import { CTA_COPY, FOOTER_COPY, MEMBER_START } from './landingContent';
 import { joinClass, useReveal } from './useReveal';
 
 interface Props {
+  /** 로그인한 회원이면 버튼 글자를 바꾼다 */
+  member: boolean;
   onStart: () => void;
   onNavigate: (sceneId: string) => void;
 }
 
-export function CtaSection({ onStart, onNavigate }: Props) {
+export function CtaSection({ member, onStart, onNavigate }: Props) {
   // 결과 섹션(0~4)에 이어지는 문서 순서 5~7
   const titleRef = useRef<HTMLHeadingElement>(null);
   const title = useReveal(titleRef, 5);
@@ -26,7 +28,7 @@ export function CtaSection({ onStart, onNavigate }: Props) {
         </h2>
         <div ref={startRef} className={start.className} style={start.style}>
           <button type="button" className="lp-pill" onClick={onStart}>
-            {CTA_COPY.button}
+            {member ? MEMBER_START : CTA_COPY.button}
           </button>
         </div>
         <div ref={moreRef} className={more.className} style={more.style}>

@@ -32,6 +32,7 @@ const ROUTE_OF: Record<string, RouteKey> = {
   '/history': 'history',
   '/setup': 'setup',
   '/settings': 'settings',
+  '/welcome': 'landing',
   '/admin/songs': 'adminSongs',
 };
 

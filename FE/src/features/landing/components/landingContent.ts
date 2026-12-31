@@ -107,6 +107,9 @@ export const RESULT_STATS = [
   { cls: 'weak', key: '약점 마디', value: '악보로 표시' },
 ] as const;
 
+/** 로그인한 회원에게 보이는 시작 버튼(헤더·CTA) */
+export const MEMBER_START = '연습하러 가기';
+
 export const CTA_COPY = {
   title: ['지금,', '스틱을 들어 보세요.'],
   button: '로그인하고 시작하기',
