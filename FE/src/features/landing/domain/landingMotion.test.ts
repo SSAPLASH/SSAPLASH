@@ -9,6 +9,7 @@ import {
   easeInOutCubic,
   fillClip,
   heroValues,
+  heroWipeEdge,
   modeCardValues,
   span,
   statementLineFill,
@@ -37,38 +38,56 @@ describe('landingMotion 공통', () => {
 });
 
 describe('히어로', () => {
-  it('진행도 0', () => {
+  /** 연출 구간의 스크롤 거리(화면 높이 %). 장면 220vh에서 화면 100vh를 뺀 값 */
+  const SCROLL = 120;
+  const STEPS = 240;
+  const at = (i: number) => i / STEPS;
+  const middle = (p: number) => {
+    const e = heroWipeEdge(p);
+    return (e.left + e.right) / 2;
+  };
+
+  it('진행도 0: 글자는 제자리, 면은 화면 아래에 있어 보이지 않는다', () => {
     const v = heroValues(0);
     expect(v.photoScale).toBeCloseTo(1.06);
     expect(v.innerOpacity).toBe(1);
     expect(v.innerY).toBeCloseTo(0);
     expect(v.innerScale).toBe(1);
-    expect(v.wipeClip).toBe('polygon(0 120%, 100% 98%, 100% 120%, 0 120%)');
+    expect(v.wipeY).toBeCloseTo(100);
+    expect(heroWipeEdge(0).right).toBeCloseTo(100);
   });
 
-  it('진행도 0.5', () => {
-    const v = heroValues(0.5);
-    expect(v.photoScale).toBeCloseTo(1.13);
-    expect(v.innerOpacity).toBeCloseTo(0); // fade 구간(0~.38)이 끝난 뒤
-    const w = easeInOutCubic(0.32 / 0.82);
-    const L = 120 - w * 150;
-    const m = /^polygon\(0 (\S+)%, 100% (\S+)%, 100% 120%, 0 120%\)$/.exec(v.wipeClip);
-    expect(m).not.toBeNull();
-    expect(Number(m![1])).toBeCloseTo(L);
-    expect(Number(m![2])).toBeCloseTo(L - 22);
-  });
-
-  it('진행도 1', () => {
+  it('진행도 1: 글자는 사라지고 면이 화면을 모두 덮는다', () => {
     const v = heroValues(1);
     expect(v.photoScale).toBeCloseTo(1.2);
     expect(v.innerOpacity).toBe(0);
-    expect(v.innerY).toBeCloseTo(-60);
+    expect(v.innerY).toBeCloseTo(-35);
     expect(v.innerScale).toBeCloseTo(0.96);
-    expect(v.wipeClip).toBe('polygon(0 -30%, 100% -52%, 100% 120%, 0 120%)');
+    expect(v.wipeY).toBeCloseTo(0);
+    expect(heroWipeEdge(1)).toEqual({ left: 0, right: -22 });
   });
 
-  it('글자 사라짐 중간(.19)은 절반', () => {
-    expect(heroValues(0.19).innerOpacity).toBeCloseTo(0.5);
+  it('글자는 절반까지 올라가며 사라진다', () => {
+    const v = heroValues(0.275);
+    expect(v.innerOpacity).toBeCloseTo(0.5);
+    expect(v.innerY).toBeCloseTo(-19.25);
+    expect(heroValues(0.5).innerOpacity).toBeCloseTo(0);
+  });
+
+  it('면은 어느 구간에서도 스크롤의 1.5배보다 빠르지 않고 되돌아가지 않는다', () => {
+    for (let i = 1; i <= STEPS; i++) {
+      const speed = (middle(at(i - 1)) - middle(at(i))) / (SCROLL / STEPS);
+      expect(speed).toBeGreaterThanOrEqual(0);
+      expect(speed).toBeLessThanOrEqual(1.5);
+    }
+  });
+
+  it('면이 다 덮는 95% 지점까지 글자나 면이 멈추는 구간이 없다', () => {
+    for (let i = 1; at(i) <= 0.95; i++) {
+      const moved = Math.abs(heroValues(at(i)).innerY - heroValues(at(i - 1)).innerY) + Math.abs(middle(at(i)) - middle(at(i - 1)));
+      // 스크롤 거리의 절반 이상은 늘 움직인다
+      expect(moved).toBeGreaterThanOrEqual((SCROLL / STEPS) * 0.5);
+    }
   });
 });
 

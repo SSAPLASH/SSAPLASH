@@ -74,6 +74,11 @@ describe('prefetchRoute', () => {
     await vi.waitFor(() => expect(listAllSongs).toHaveBeenCalled());
     expect(vi.mocked(listAllSongs).mock.calls[0][0]).toMatchObject({ source: 'MINE', playableOnly: true });
   });
+  it('서비스 소개: 랜딩 화면 코드만 받는다', () => {
+    prefetchRoute('/welcome');
+    expect(loadRoute).toHaveBeenCalledWith('landing');
+    expect(listAllSongs).not.toHaveBeenCalled();
+  });
   it('미니게임 목록: 목록 화면 코드만 받는다', () => {
     prefetchRoute('/play/mini');
     expect(loadRoute).toHaveBeenCalledWith('miniList');

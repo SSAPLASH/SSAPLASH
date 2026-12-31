@@ -109,6 +109,15 @@ describe('셸 Dock 노출 범위', () => {
     expect(stop).toHaveBeenCalledTimes(1);
   });
 
+  it('셸 밖 화면(서비스 소개)으로 나가 셸이 사라져도 메트로놈을 멈춘다', () => {
+    const stop = vi.spyOn(metronome, 'stop').mockImplementation(() => {});
+    const { unmount } = setup('/free');
+    act(() => useLive.setState({ metronome: { ...useLive.getState().metronome, playing: true, locked: false } }));
+    expect(stop).not.toHaveBeenCalled();
+    unmount();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
   it('곡 연주에 묶인 클릭은 셸이 멈추지 않는다', () => {
     const stop = vi.spyOn(metronome, 'stop').mockImplementation(() => {});
     setup('/play');
